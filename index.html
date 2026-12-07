@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eca Glow – Toko Skincare Online</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<section id="loginView" hidden>
+  <div class="login">
+    <div class="art"><h2>Kulit sehat, percaya diri tiap hari.</h2><p style="opacity:.8">Belanja skincare SKIN1004 di Eca Glow.</p></div>
+    <form id="loginForm">
+      <div class="brand">Eca Glow</div>
+      <div id="nameWrap" hidden><label for="regName">Nama lengkap</label><input id="regName"></div>
+      <label for="loginEmail">Email atau username</label><input id="loginEmail" type="text" autocomplete="username" required>
+      <label for="loginPass">Kata sandi</label><input id="loginPass" type="password" minlength="6" autocomplete="current-password" required>
+      <p style="margin-top:18px"><button class="btn" id="loginBtn">Masuk</button>
+      <button type="button" class="btn alt" id="switchBtn">Daftar akun</button></p>
+      <p class="msg" id="loginMsg"></p>
+    </form>
+  </div>
+</section>
+
+<!-- ============ APLIKASI ============ -->
+<section id="appView" hidden>
+  <header>
+    <span class="brand">Eca Glow</span>
+    <div class="tabs" id="tabs"></div>
+    <div><span class="who" id="userLabel"></span> <button class="btn alt sm" id="logoutBtn">Keluar</button></div>
+  </header>
+
+  <main>
+    <!-- Pelanggan: katalog -->
+    <div class="view" id="v-katalog" hidden>
+      <h1>Katalog produk</h1>
+      <div class="tools"><input id="search" type="search" placeholder="Cari produk" aria-label="Cari produk">
+        <select id="catFilter" aria-label="Kategori"><option value="">Semua kategori</option></select></div>
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <!-- Pelanggan: keranjang -->
+    <div class="view" id="v-keranjang" hidden>
+      <h1>Keranjang & checkout</h1>
+      <div class="two">
+        <div class="card"><div id="cartBox"></div>
+          <label for="address">Alamat pengiriman</label><textarea id="address" rows="3"></textarea>
+          <label for="payMethod">Metode pembayaran</label>
+          <select id="payMethod"><option>Transfer bank</option><option>E-wallet</option></select></div>
+        <div class="card sum" style="height:fit-content"><div class="tot"><span>Total</span><span id="cartTotal">Rp 0</span></div>
+          <button class="btn" id="orderBtn" style="width:100%;margin-top:12px">Buat pesanan</button></div>
+      </div>
+    </div>
+
+    <!-- Pelanggan: pesanan -->
+    <div class="view" id="v-pesanan" hidden>
+      <h1>Pesanan saya</h1><div id="orderList"></div>
+    </div>
+
+    <!-- Admin: dashboard -->
+    <div class="view" id="v-dashboard" hidden>
+      <h1>Dashboard admin</h1>
+      <div class="stats">
+        <div><b id="st1">–</b><small>Penjualan terverifikasi</small></div>
+        <div><b id="st2">–</b><small>Total pesanan</small></div>
+        <div><b id="st3">–</b><small>Menunggu pembayaran</small></div>
+        <div><b id="st4">–</b><small>Stok menipis (≤5)</small></div>
+      </div>
+      <div class="card"><h2>Pesanan terbaru</h2><table id="recentTable"></table></div>
+    </div>
+
+    <!-- Admin: produk -->
+    <div class="view" id="v-produk" hidden>
+      <h1>Data produk</h1>
+      <form class="card" id="productForm"><input type="hidden" id="pId">
+        <div class="row2">
+          <div><label for="pName">Nama produk</label><input id="pName" required></div>
+          <div><label for="pCat">Kategori</label><select id="pCat"></select></div>
+          <div><label for="pPrice">Harga (Rp)</label><input id="pPrice" type="number" min="0" required></div>
+          <div><label for="pStock">Stok</label><input id="pStock" type="number" min="0" required></div>
+        </div>
+        <label for="pImg">Foto produk (mis. images/nama.jpg atau URL)</label><input id="pImg" type="text">
+        <label for="pDesc">Deskripsi</label><textarea id="pDesc" rows="2"></textarea>
+        <p style="margin-top:14px"><button class="btn">Simpan produk</button> <button type="button" class="btn alt" id="pReset">Batal</button></p>
+      </form>
+      <div class="card"><table id="productTable"></table></div>
+    </div>
+
+    <!-- Admin: pesanan -->
+    <div class="view" id="v-adminpesanan" hidden>
+      <h1>Kelola pesanan</h1><div id="adminOrderList"></div>
+    </div>
+  </main>
+</section>
+
+</body>
+</html>
