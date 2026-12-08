@@ -1,3 +1,2 @@
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js"></script>
-<script src="app.js" defer></script>
+const SUPABASE_URL = "https://hbvyrvpofpggvswiyhu.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_yeOOEYaQczfbOuY_9ADtMw_hMohPZf-";
