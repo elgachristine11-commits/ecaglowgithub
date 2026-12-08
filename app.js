@@ -499,7 +499,7 @@ function renderCatalog() {
         <img
           src="${esc(product.gambar_url || "images/no-image.png")}"
           alt="${esc(product.nama_produk)}"
-          onerror="this.src='images/no-image.png'">
+    onerror="this.onerror=null; this.style.display='none'"
 
         <h3>${esc(product.nama_produk)}</h3>
 
