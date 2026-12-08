@@ -1,893 +1,1044 @@
 
 /* =====================================================
    ECA GLOW BEAUTY
-   Aplikasi Toko Online Skincare
-   JavaScript + Supabase
-===================================================== */
+   Aplikasi Toko Skincare Online
+   Database: Supabase
+   ===================================================== */
+
+
+/* =====================================================
+   1. KONEKSI SUPABASE
+   ===================================================== */
 
 const { createClient } = supabase;
-const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-const $ = (id) => document.getElementById(id);
+const db = createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+
+/* =====================================================
+   2. VARIABEL GLOBAL
+   ===================================================== */
+
+const $ = (selector) => document.querySelector(selector);
 
 let currentUser = null;
+let currentProfile = null;
 let products = [];
+let categories = [];
 let registerMode = false;
+
+const CART_KEY = "ecaglow_cart";
 
 const STATUS = {
   menunggu_pembayaran: "Menunggu pembayaran",
-  dikemas: "Dikemas",
-  dikirim: "Dikirim",
+  dikemas: "Sedang dikemas",
+  dikirim: "Sedang dikirim",
   selesai: "Selesai",
-  batal: "Batal"
+  batal: "Dibatalkan"
 };
 
-const rupiah = (n) =>
-  "Rp " + Number(n || 0).toLocaleString("id-ID");
 
-const esc = (s) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({
+/* =====================================================
+   3. FUNGSI BANTU
+   ===================================================== */
+
+function rupiah(value) {
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0
+  }).format(Number(value || 0));
+}
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
     '"': "&quot;",
-    "'": "&#39;"
-  }[c]));
+    "'": "&#039;"
+  })[char]);
+}
 
-/* =====================================================
-   PESAN DAN NOTIFIKASI
-===================================================== */
+function showMessage(message, type = "error") {
+  const el = $("#loginMsg");
 
-function showMessage(id, message, isError = false) {
-  const el = $(id);
   if (!el) return;
 
   el.textContent = message;
-  el.classList.toggle("error", isError);
+  el.style.color = type === "success" ? "green" : "red";
 }
 
-function toast(msg, err = false) {
-  const t = document.createElement("div");
-
-  t.className = "toast" + (err ? " err" : "");
-  t.textContent = msg;
-
-  document.body.appendChild(t);
-
-  setTimeout(() => t.remove(), 3200);
+function toast(message) {
+  alert(message);
 }
 
-/* =====================================================
-   KERANJANG BELANJA
-===================================================== */
-
-const cart = {
-  get() {
-    return JSON.parse(
-      localStorage.getItem("ecaglow_cart") || "[]"
-    );
-  },
-
-  set(c) {
-    localStorage.setItem(
-      "ecaglow_cart",
-      JSON.stringify(c)
-    );
-  },
-
-  add(p) {
-    if (!p || Number(p.stok) <= 0) {
-      toast("Stok produk habis", true);
-      return;
-    }
-
-    const c = this.get();
-    const item = c.find((x) => x.id === p.id);
-
-    if (item) {
-      if (item.qty < p.stok) {
-        item.qty++;
-      } else {
-        toast("Jumlah melebihi stok", true);
-        return;
-      }
-    } else {
-      c.push({
-        id: p.id,
-        nama: p.nama_produk,
-        harga: Number(p.harga),
-        stok: p.stok,
-        qty: 1
-      });
-    }
-
-    this.set(c);
-  },
-
-  count() {
-    return this.get().reduce(
-      (a, b) => a + b.qty,
-      0
-    );
-  },
-
-  clear() {
-    localStorage.removeItem("ecaglow_cart");
+function getCart() {
+  try {
+    return JSON.parse(localStorage.getItem(CART_KEY)) || [];
+  } catch {
+    return [];
   }
-};
+}
+
+function saveCart(cart) {
+  localStorage.setItem(CART_KEY, JSON.stringify(cart));
+}
+
+function formatDate(date) {
+  if (!date) return "-";
+
+  return new Date(date).toLocaleString("id-ID", {
+    dateStyle: "medium",
+    timeStyle: "short"
+  });
+}
+
+function statusLabel(status) {
+  return STATUS[status] || status || "-";
+}
+
+function isAdmin() {
+  return currentProfile?.role === "admin";
+}
+
 
 /* =====================================================
-   LOGIN DAN SESI
-===================================================== */
+   4. TAMPILAN LOGIN DAN APLIKASI
+   ===================================================== */
 
 function setLoggedIn(user, profile) {
-  currentUser = user
-    ? {
-        ...profile,
-        id: user.id,
-        email: user.email
-      }
-    : null;
+  currentUser = user;
+  currentProfile = profile;
 
-  $("loginView").hidden = !!user;
-  $("appView").hidden = !user;
+  $("#loginView").hidden = !!user;
+  $("#appView").hidden = !user;
 
-  if (!user) return;
+  if (!user) {
+    return;
+  }
 
-  $("userLabel").textContent =
-    (currentUser.nama_lengkap || currentUser.email) +
-    " (" + currentUser.role + ")";
+  $("#userLabel").textContent =
+    profile.nama_lengkap || user.email;
 
   buildTabs();
 
-  showView(
-    currentUser.role === "admin"
-      ? "dashboard"
-      : "katalog"
-  );
+  if (isAdmin()) {
+    showView("dashboard");
+  } else {
+    showView("katalog");
+  }
+}
+
+function buildTabs() {
+  const tabs = $("#tabs");
+
+  const items = isAdmin()
+    ? [
+        ["dashboard", "Dashboard"],
+        ["produk", "Produk"],
+        ["adminpesanan", "Kelola Pesanan"]
+      ]
+    : [
+        ["katalog", "Katalog"],
+        ["keranjang", "Keranjang"],
+        ["pesanan", "Pesanan Saya"]
+      ];
+
+  tabs.innerHTML = items.map(([view, label]) => `
+    <button
+      class="tab"
+      type="button"
+      data-view="${view}">
+      ${label}
+    </button>
+  `).join("");
+}
+
+function showView(view) {
+  document.querySelectorAll(".view").forEach((el) => {
+    el.hidden = true;
+  });
+
+  const target = $("#v-" + view);
+
+  if (!target) return;
+
+  target.hidden = false;
+
+  document.querySelectorAll("[data-view]").forEach((btn) => {
+    btn.classList.toggle(
+      "active",
+      btn.dataset.view === view
+    );
+  });
+
+  const loaders = {
+    katalog: loadCatalog,
+    keranjang: renderCart,
+    pesanan: loadMyOrders,
+    dashboard: loadDashboard,
+    produk: loadProducts,
+    adminpesanan: loadAdminOrders
+  };
+
+  if (loaders[view]) {
+    loaders[view]();
+  }
+}
+
+
+/* =====================================================
+   5. MEMULIHKAN SESSION LOGIN
+   ===================================================== */
+
+async function getProfile(userId) {
+  const { data, error } = await db
+    .from("profiles")
+    .select("*")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  return data;
 }
 
 async function restoreSession() {
-  const {
-    data: { session },
-    error
-  } = await db.auth.getSession();
+  const { data, error } = await db.auth.getSession();
 
-  if (error || !session) {
-    setLoggedIn(null);
+  if (error) {
+    console.error(error);
     return;
   }
 
-  const { data: profile, error: profileError } =
-    await db.from("profiles")
-      .select("*")
-      .eq("id", session.user.id)
-      .single();
+  const session = data.session;
 
-  if (profileError || !profile) {
-    await db.auth.signOut();
-    setLoggedIn(null);
+  if (!session) {
+    setLoggedIn(null, null);
     return;
   }
-
-  setLoggedIn(session.user, profile);
-}
-
-/* =====================================================
-   TOMBOL PINDAH LOGIN / DAFTAR
-===================================================== */
-
-$("switchBtn").onclick = () => {
-  registerMode = !registerMode;
-
-  $("nameWrap").hidden = !registerMode;
-
-  $("loginBtn").textContent =
-    registerMode ? "Daftar" : "Masuk";
-
-  $("switchBtn").textContent =
-    registerMode
-      ? "Sudah punya akun"
-      : "Daftar akun";
-
-  showMessage("loginMsg", "");
-};
-
-/* =====================================================
-   FORM LOGIN DAN PENDAFTARAN
-===================================================== */
-
-$("loginForm").onsubmit = async (e) => {
-  e.preventDefault();
-
-  let email = $("loginEmail").value.trim();
-  const password = $("loginPass").value;
-  const nama = $("regName").value.trim();
-
-  if (!email) {
-    return showMessage(
-      "loginMsg",
-      "Email wajib diisi.",
-      true
-    );
-  }
-
-  if (!password) {
-    return showMessage(
-      "loginMsg",
-      "Password wajib diisi.",
-      true
-    );
-  }
-
-  if (registerMode) {
-    if (!nama) {
-      return showMessage(
-        "loginMsg",
-        "Nama lengkap wajib diisi.",
-        true
-      );
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return showMessage(
-        "loginMsg",
-        "Masukkan alamat email yang valid.",
-        true
-      );
-    }
-
-    if (password.length < 6) {
-      return showMessage(
-        "loginMsg",
-        "Password minimal 6 karakter.",
-        true
-      );
-    }
-  } else {
-    // Login admin menggunakan username
-    if (!email.includes("@")) {
-      email += "@ecaglow.com";
-    }
-  }
-
-  const button = $("loginBtn");
-
-  button.disabled = true;
-
-  showMessage(
-    "loginMsg",
-    "Sedang memproses..."
-  );
 
   try {
-    let r;
+    // Trigger database membuat profil otomatis.
+    // Beri kesempatan jika proses trigger belum selesai.
+    let profile = null;
+
+    for (let i = 0; i < 5; i++) {
+      profile = await getProfile(session.user.id);
+
+      if (profile) break;
+
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+
+    if (!profile) {
+      setLoggedIn(null, null);
+
+      showMessage(
+        "Akun ditemukan, tetapi profil belum tersedia. Periksa trigger profiles di Supabase."
+      );
+
+      return;
+    }
+
+    setLoggedIn(session.user, profile);
+
+  } catch (err) {
+    console.error("Gagal memuat profil:", err);
+
+    setLoggedIn(null, null);
+
+    showMessage(
+      "Tidak dapat memuat profil: " + err.message
+    );
+  }
+}
+
+
+/* =====================================================
+   6. GANTI MODE LOGIN DAN DAFTAR
+   ===================================================== */
+
+$("#switchBtn").addEventListener("click", () => {
+  registerMode = !registerMode;
+
+  $("#nameWrap").hidden = !registerMode;
+
+  $("#loginBtn").textContent =
+    registerMode ? "Daftar" : "Masuk";
+
+  $("#switchBtn").textContent =
+    registerMode ? "Sudah punya akun" : "Daftar akun";
+
+  $("#loginPass").autocomplete =
+    registerMode ? "new-password" : "current-password";
+
+  showMessage("");
+});
+
+
+/* =====================================================
+   7. LOGIN DAN PENDAFTARAN
+   ===================================================== */
+
+$("#loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const nama = $("#regName").value.trim();
+
+  const email = $("#loginEmail")
+    .value.trim()
+    .toLowerCase();
+
+  const password = $("#loginPass").value;
+
+  const btn = $("#loginBtn");
+
+  if (!email || !password) {
+    showMessage("Email dan kata sandi wajib diisi.");
+    return;
+  }
+
+  if (password.length < 6) {
+    showMessage("Kata sandi minimal 6 karakter.");
+    return;
+  }
+
+  if (registerMode && !nama) {
+    showMessage("Nama lengkap wajib diisi.");
+    return;
+  }
+
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+  if (!emailValid) {
+    showMessage("Masukkan alamat email yang valid.");
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Memproses...";
+
+  try {
 
     if (registerMode) {
 
-      // PENDAFTARAN AKUN
-      r = await db.auth.signUp({
+      /* ---------------------------------
+         PENDAFTARAN AKUN BARU
+         --------------------------------- */
+
+      const { data, error } = await db.auth.signUp({
         email,
         password,
-
         options: {
           data: {
             nama: nama
-          },
-
-          emailRedirectTo:
-            window.location.origin
+          }
         }
       });
 
+      if (error) throw error;
+
+      if (data.session) {
+
+        showMessage(
+          "Pendaftaran berhasil! Selamat datang di Eca Glow.",
+          "success"
+        );
+
+        await restoreSession();
+
+      } else {
+
+        showMessage(
+          "Akun berhasil dibuat, tetapi belum mendapatkan sesi login. Pastikan Confirm email di Supabase sudah OFF."
+        );
+      }
+
     } else {
 
-      // LOGIN AKUN
-      r = await db.auth.signInWithPassword({
-        email,
-        password
-      });
+      /* ---------------------------------
+         LOGIN AKUN
+         --------------------------------- */
 
+      const { data, error } = await db.auth
+        .signInWithPassword({
+          email,
+          password
+        });
+
+      if (error) throw error;
+
+      if (data.session) {
+        showMessage("Login berhasil!", "success");
+
+        await restoreSession();
+      }
     }
-
-    if (r.error) {
-      return showMessage(
-        "loginMsg",
-        r.error.message,
-        true
-      );
-    }
-
-    if (registerMode && !r.data.session) {
-      return showMessage(
-        "loginMsg",
-        "Pendaftaran berhasil! Silakan cek email dan klik tautan konfirmasi untuk mengaktifkan akun."
-      );
-    }
-
-    if (!r.data.session) {
-      return showMessage(
-        "loginMsg",
-        "Sesi login belum tersedia.",
-        true
-      );
-    }
-
-    showMessage("loginMsg", "");
-
-    await restoreSession();
 
   } catch (error) {
-    showMessage(
-      "loginMsg",
-      "Terjadi kesalahan: " + error.message,
-      true
-    );
+    console.error("Auth error:", error);
 
+    showMessage(error.message || "Terjadi kesalahan.");
   } finally {
-    button.disabled = false;
+    btn.disabled = false;
+
+    btn.textContent = registerMode
+      ? "Daftar"
+      : "Masuk";
   }
-};
+});
+
 
 /* =====================================================
-   LOGOUT
-===================================================== */
+   8. LOGOUT
+   ===================================================== */
 
-$("logoutBtn").onclick = async () => {
+$("#logoutBtn").addEventListener("click", async () => {
+  const yakin = confirm("Apakah kamu yakin ingin keluar?");
+
+  if (!yakin) return;
+
   const { error } = await db.auth.signOut();
 
   if (error) {
-    return toast(error.message, true);
+    toast(error.message);
+    return;
   }
 
-  cart.clear();
-  setLoggedIn(null);
-  toast("Berhasil keluar dari akun");
-};
+  currentUser = null;
+  currentProfile = null;
+
+  setLoggedIn(null, null);
+
+  showMessage("Kamu berhasil keluar.", "success");
+});
+
 
 /* =====================================================
-   NAVIGASI TAB
-===================================================== */
+   9. MENGAMBIL KATEGORI
+   ===================================================== */
 
-const TABS = {
-  pelanggan: [
-    ["katalog", "Katalog"],
-    ["keranjang", "Keranjang"],
-    ["pesanan", "Pesanan saya"]
-  ],
+async function loadCategories() {
+  const { data, error } = await db
+    .from("categories")
+    .select("*")
+    .order("id");
 
-  admin: [
-    ["dashboard", "Dashboard"],
-    ["produk", "Produk"],
-    ["adminpesanan", "Pesanan"]
-  ]
-};
-
-const LOADERS = {
-  katalog: loadCatalog,
-  keranjang: renderCart,
-  pesanan: loadMyOrders,
-  dashboard: loadDashboard,
-  produk: loadProducts,
-  adminpesanan: loadAdminOrders
-};
-
-function buildTabs() {
-  $("tabs").innerHTML =
-    (TABS[currentUser.role] || [])
-      .map(([k, label]) => `
-        <button data-view="${k}" id="tab-${k}">
-          ${label}
-          ${k === "keranjang"
-            ? `<span id="cartCount">${cart.count()}</span>`
-            : ""}
-        </button>
-      `).join("");
-}
-
-function showView(name) {
-  document.querySelectorAll(".view").forEach((v) => {
-    v.hidden = v.id !== "v-" + name;
-  });
-
-  document.querySelectorAll("#tabs button").forEach((b) => {
-    b.classList.toggle(
-      "on",
-      b.dataset.view === name
-    );
-  });
-
-  if (LOADERS[name]) {
-    LOADERS[name]();
+  if (error) {
+    console.error(error);
+    toast("Gagal memuat kategori.");
+    return [];
   }
+
+  categories = data || [];
+
+  return categories;
 }
 
-function updateCartCount() {
-  const el = $("cartCount");
-
-  if (el) {
-    el.textContent = cart.count();
-  }
-}
 
 /* =====================================================
-   PELANGGAN: KATALOG
-===================================================== */
+   10. KATALOG PRODUK
+   ===================================================== */
 
 async function loadCatalog() {
-  const [
-    { data: cats, error: catError },
-    { data: prods, error }
-  ] = await Promise.all([
-    db.from("categories")
-      .select("*")
-      .order("nama_kategori"),
+  const { data, error } = await db
+    .from("products")
+    .select(`
+      *,
+      categories(nama_kategori)
+    `)
+    .order("id", { ascending: false });
 
-    db.from("products")
-      .select("*, categories(nama_kategori)")
-      .order("nama_produk")
-  ]);
-
-  if (error || catError) {
-    return toast(
-      (error || catError).message,
-      true
-    );
+  if (error) {
+    console.error(error);
+    toast("Gagal memuat produk.");
+    return;
   }
 
-  products = prods || [];
+  products = data || [];
 
-  const keep = $("catFilter").value;
+  await loadCategories();
 
-  $("catFilter").innerHTML =
-    '<option value="">Semua kategori</option>' +
-    (cats || []).map((c) => `
-      <option value="${c.id}">
-        ${esc(c.nama_kategori)}
+  const filter = $("#catFilter");
+
+  filter.innerHTML =
+    `<option value="">Semua kategori</option>` +
+    categories.map((cat) => `
+      <option value="${cat.id}">
+        ${esc(cat.nama_kategori)}
       </option>
     `).join("");
-
-  $("catFilter").value = keep;
 
   renderCatalog();
 }
 
 function renderCatalog() {
-  const q = $("search").value.toLowerCase();
-  const k = $("catFilter").value;
+  const keyword = $("#search").value.toLowerCase();
 
-  const list = products.filter((p) =>
-    p.nama_produk.toLowerCase().includes(q) &&
-    (!k || String(p.category_id) === k)
-  );
+  const categoryId = $("#catFilter").value;
 
-  $("grid").innerHTML = list.length
-    ? list.map((p) => `
-      <div class="prod">
-        <div class="img">
-          ${p.gambar_url
-            ? `<img
-                src="${esc(p.gambar_url)}"
-                alt="${esc(p.nama_produk)}"
-                onerror="this.parentNode.textContent='🧴'">
-              `
-            : "🧴"}
-        </div>
+  const filtered = products.filter((product) => {
+    const cocokNama =
+      product.nama_produk.toLowerCase().includes(keyword);
 
-        <div class="t">
-          <b>${esc(p.nama_produk)}</b>
+    const cocokKategori =
+      !categoryId ||
+      String(product.category_id) === categoryId;
 
-          <small>
-            ${esc(p.categories?.nama_kategori || "")}
-            · stok ${p.stok}
-          </small>
+    return cocokNama && cocokKategori;
+  });
 
-          <div class="price">
-            ${rupiah(p.harga)}
-          </div>
+  $("#grid").innerHTML = filtered.length
+    ? filtered.map((product) => `
+      <div class="card product-card">
+        <img
+          src="${esc(product.gambar_url || "images/no-image.png")}"
+          alt="${esc(product.nama_produk)}"
+          onerror="this.src='images/no-image.png'">
 
-          <button
-            class="btn"
-            data-act="add"
-            data-id="${p.id}"
-            ${p.stok ? "" : "disabled"}>
-            ${p.stok ? "Tambah" : "Stok habis"}
-          </button>
-        </div>
+        <h3>${esc(product.nama_produk)}</h3>
+
+        <p>
+          ${esc(product.categories?.nama_kategori || "Skincare")}
+        </p>
+
+        <strong>${rupiah(product.harga)}</strong>
+
+        <p>Stok: ${product.stok}</p>
+
+        <button
+          class="btn"
+          data-act="add-cart"
+          data-id="${product.id}"
+          ${product.stok <= 0 ? "disabled" : ""}>
+          Tambah ke keranjang
+        </button>
       </div>
     `).join("")
-    : '<p class="muted">Produk tidak ditemukan.</p>';
+    : "<p>Produk tidak ditemukan.</p>";
 }
 
-$("search").oninput = renderCatalog;
-$("catFilter").onchange = renderCatalog;
+$("#search").addEventListener("input", renderCatalog);
+
+$("#catFilter").addEventListener("change", renderCatalog);
+
 
 /* =====================================================
-   PELANGGAN: KERANJANG
-===================================================== */
+   11. KERANJANG BELANJA
+   ===================================================== */
 
-function renderCart() {
-  const c = cart.get();
-
-  $("cartBox").innerHTML = c.length
-    ? `
-      <table>
-        <tr>
-          <th>Produk</th>
-          <th>Qty</th>
-          <th>Subtotal</th>
-          <th>Aksi</th>
-        </tr>
-
-        ${c.map((i, x) => `
-          <tr>
-            <td>${esc(i.nama)}</td>
-
-            <td>
-              <input
-                type="number"
-                min="1"
-                max="${i.stok}"
-                value="${i.qty}"
-                style="width:70px"
-                data-qty="${x}">
-            </td>
-
-            <td>
-              ${rupiah(i.harga * i.qty)}
-            </td>
-
-            <td>
-              <button
-                class="btn alt sm"
-                data-act="remove"
-                data-idx="${x}">
-                Hapus
-              </button>
-            </td>
-          </tr>
-        `).join("")}
-      </table>
-    `
-    : '<p class="muted">Keranjang kosong. Pilih produk di katalog.</p>';
-
-  $("cartTotal").textContent = rupiah(
-    c.reduce((a, i) => a + i.harga * i.qty, 0)
+function addToCart(productId) {
+  const product = products.find(
+    (p) => p.id === Number(productId)
   );
 
-  if (!$("address").value) {
-    $("address").value = currentUser?.alamat || "";
+  if (!product) {
+    toast("Produk tidak ditemukan.");
+    return;
   }
 
-  updateCartCount();
-}
-
-/* =====================================================
-   MEMBUAT PESANAN
-===================================================== */
-
-$("orderBtn").onclick = async () => {
-  const c = cart.get();
-
-  if (!c.length) {
-    return toast("Keranjang kosong", true);
+  if (product.stok <= 0) {
+    toast("Stok produk habis.");
+    return;
   }
 
-  if (!$("address").value.trim()) {
-    return toast("Isi alamat pengiriman", true);
-  }
+  const cart = getCart();
 
-  $("orderBtn").disabled = true;
+  const existing = cart.find(
+    (item) => item.product_id === product.id
+  );
 
-  try {
-    const { error } = await db.rpc("buat_pesanan", {
-      p_alamat: $("address").value.trim(),
-
-      p_metode: $("payMethod").value,
-
-      p_items: c.map((i) => ({
-        product_id: i.id,
-        qty: i.qty
-      }))
-    });
-
-    if (error) {
-      return toast(error.message, true);
+  if (existing) {
+    if (existing.qty >= product.stok) {
+      toast("Jumlah melebihi stok tersedia.");
+      return;
     }
 
-    cart.clear();
+    existing.qty++;
+  } else {
+    cart.push({
+      product_id: product.id,
+      qty: 1
+    });
+  }
+
+  saveCart(cart);
+
+  toast("Produk berhasil ditambahkan ke keranjang.");
+}
+
+function renderCart() {
+  const cart = getCart();
+
+  let total = 0;
+
+  if (!cart.length) {
+    $("#cartBox").innerHTML =
+      "<p>Keranjang belanja masih kosong.</p>";
+
+    $("#cartTotal").textContent = rupiah(0);
+
+    return;
+  }
+
+  $("#cartBox").innerHTML = cart.map((item) => {
+    const product = products.find(
+      (p) => p.id === item.product_id
+    );
+
+    if (!product) return "";
+
+    const subtotal = product.harga * item.qty;
+
+    total += subtotal;
+
+    return `
+      <div class="cart-item">
+        <h3>${esc(product.nama_produk)}</h3>
+
+        <p>${rupiah(product.harga)}</p>
+
+        <button
+          class="btn alt sm"
+          data-act="minus-cart"
+          data-id="${product.id}">
+          -
+        </button>
+
+        <strong>${item.qty}</strong>
+
+        <button
+          class="btn alt sm"
+          data-act="plus-cart"
+          data-id="${product.id}">
+          +
+        </button>
+
+        <button
+          class="btn alt sm"
+          data-act="remove-cart"
+          data-id="${product.id}">
+          Hapus
+        </button>
+
+        <p>Subtotal: ${rupiah(subtotal)}</p>
+      </div>
+      <hr>
+    `;
+  }).join("");
+
+  $("#cartTotal").textContent = rupiah(total);
+
+  if (currentProfile?.alamat) {
+    $("#address").value = currentProfile.alamat;
+  }
+}
+
+async function changeCart(productId, action) {
+  const cart = getCart();
+
+  const item = cart.find(
+    (i) => i.product_id === Number(productId)
+  );
+
+  if (!item) return;
+
+  const product = products.find(
+    (p) => p.id === Number(productId)
+  );
+
+  if (action === "plus") {
+    if (product && item.qty < product.stok) {
+      item.qty++;
+    } else {
+      toast("Stok tidak mencukupi.");
+    }
+  }
+
+  if (action === "minus") {
+    item.qty--;
+
+    if (item.qty <= 0) {
+      const index = cart.indexOf(item);
+      cart.splice(index, 1);
+    }
+  }
+
+  if (action === "remove") {
+    const index = cart.indexOf(item);
+    cart.splice(index, 1);
+  }
+
+  saveCart(cart);
+  renderCart();
+}
+
+
+/* =====================================================
+   12. CHECKOUT / MEMBUAT PESANAN
+   ===================================================== */
+
+$("#orderBtn").addEventListener("click", async () => {
+  if (!currentUser) {
+    toast("Silakan login terlebih dahulu.");
+    return;
+  }
+
+  const cart = getCart();
+
+  const alamat = $("#address").value.trim();
+
+  const metode = $("#payMethod").value;
+
+  if (!cart.length) {
+    toast("Keranjang masih kosong.");
+    return;
+  }
+
+  if (!alamat) {
+    toast("Masukkan alamat pengiriman.");
+    return;
+  }
+
+  const btn = $("#orderBtn");
+
+  btn.disabled = true;
+  btn.textContent = "Memproses pesanan...";
+
+  try {
+    const items = cart.map((item) => ({
+      product_id: item.product_id,
+      qty: item.qty
+    }));
+
+    const { data, error } = await db.rpc("buat_pesanan", {
+      p_alamat: alamat,
+      p_metode: metode,
+      p_items: items
+    });
+
+    if (error) throw error;
+
+    saveCart([]);
 
     toast(
-      "Pesanan dibuat. Silakan upload bukti pembayaran."
+      "Pesanan berhasil dibuat. Nomor pesanan: " + data
     );
+
+    await loadCatalog();
 
     showView("pesanan");
 
+  } catch (error) {
+    console.error(error);
+    toast("Gagal membuat pesanan: " + error.message);
   } finally {
-    $("orderBtn").disabled = false;
+    btn.disabled = false;
+    btn.textContent = "Buat pesanan";
   }
-};
+});
+
 
 /* =====================================================
-   PELANGGAN: PESANAN SAYA
-===================================================== */
+   13. PESANAN PELANGGAN
+   ===================================================== */
 
 async function loadMyOrders() {
+  if (!currentUser) return;
+
   const { data, error } = await db
     .from("orders")
-    .select(`
-      *,
-      order_items(
-        qty,
-        harga_satuan,
-        products(nama_produk)
-      ),
-      payments(*)
-    `)
-    .order("created_at", {
-      ascending: false
-    });
+    .select("*")
+    .eq("user_id", currentUser.id)
+    .order("created_at", { ascending: false });
 
   if (error) {
-    return toast(error.message, true);
+    console.error(error);
+    $("#orderList").innerHTML =
+      "<p>Gagal memuat pesanan.</p>";
+    return;
   }
 
-  $("orderList").innerHTML = data.length
-    ? data.map((o) => {
-        const py = Array.isArray(o.payments)
-          ? o.payments[0]
-          : o.payments;
+  if (!data.length) {
+    $("#orderList").innerHTML =
+      "<p>Kamu belum memiliki pesanan.</p>";
+    return;
+  }
 
-        const aksi =
-          o.status === "menunggu_pembayaran"
+  const orderIds = data.map((order) => order.id);
+
+  const { data: items } = await db
+    .from("order_items")
+    .select(`
+      *,
+      products(nama_produk)
+    `)
+    .in("order_id", orderIds);
+
+  const { data: payments } = await db
+    .from("payments")
+    .select("*")
+    .in("order_id", orderIds);
+
+  $("#orderList").innerHTML = data.map((order) => {
+    const orderItems = (items || []).filter(
+      (item) => item.order_id === order.id
+    );
+
+    const payment = (payments || []).find(
+      (p) => p.order_id === order.id
+    );
+
+    return `
+      <div class="card order-card">
+        <h3>Pesanan #${order.id}</h3>
+
+        <p>Tanggal: ${formatDate(order.created_at)}</p>
+
+        <p>Status: <strong>${statusLabel(order.status)}</strong></p>
+
+        <p>Alamat: ${esc(order.alamat_kirim)}</p>
+
+        <h4>Detail produk</h4>
+
+        ${orderItems.map((item) => `
+          <p>
+            ${esc(item.products?.nama_produk || "Produk")}
+            x ${item.qty}
+            - ${rupiah(item.harga_satuan * item.qty)}
+          </p>
+        `).join("")}
+
+        <h3>Total: ${rupiah(order.total_harga)}</h3>
+
+        <p>Status pembayaran:
+          ${esc(payment?.status || "menunggu")}
+        </p>
+
+        ${
+          payment?.status !== "valid" &&
+          order.status !== "batal"
             ? `
-              <p class="muted">
-                Pembayaran: ${esc(py?.metode || "-")}
-                · ${esc(py?.status || "-")}
-                ${py?.bukti_url
-                  ? " · bukti sudah diunggah"
-                  : ""}
-              </p>
+              <label>Upload bukti pembayaran</label>
 
               <input
                 type="file"
-                accept="image/*"
-                id="file-${o.id}"
-                style="max-width:280px;margin-top:6px">
+                id="proof-${order.id}"
+                accept="image/*">
 
               <button
-                class="btn sm"
-                data-act="proof"
-                data-id="${o.id}">
-                Kirim bukti bayar
+                class="btn"
+                data-act="upload-proof"
+                data-id="${order.id}">
+                Kirim bukti pembayaran
               </button>
             `
-            : "";
-
-        return `
-          <div class="card">
-            <b>Pesanan #${o.id}</b>
-
-            <span class="tag ${
-              o.status === "menunggu_pembayaran"
-                ? "w"
-                : o.status === "batal"
-                ? "b"
-                : ""
-            }">
-              ${STATUS[o.status] || o.status}
-            </span>
-
-            <p class="muted">
-              ${new Date(o.created_at).toLocaleString("id-ID")}
-              · ${esc(o.alamat_kirim)}
-            </p>
-
-            <table>
-              ${o.order_items.map((i) => `
-                <tr>
-                  <td>${esc(i.products?.nama_produk)}</td>
-                  <td>
-                    ${i.qty} × ${rupiah(i.harga_satuan)}
-                  </td>
-                </tr>
-              `).join("")}
-            </table>
-
-            <p>
-              <b>Total ${rupiah(o.total_harga)}</b>
-            </p>
-
-            ${aksi}
-          </div>
-        `;
-      }).join("")
-    : '<p class="muted">Belum ada pesanan.</p>';
+            : ""
+        }
+      </div>
+    `;
+  }).join("");
 }
 
+
 /* =====================================================
-   UPLOAD BUKTI PEMBAYARAN
-===================================================== */
+   14. UPLOAD BUKTI PEMBAYARAN
+   ===================================================== */
 
-async function sendProof(id) {
-  const f = $("file-" + id)?.files[0];
+async function uploadProof(orderId) {
+  const input = $("#proof-" + orderId);
 
-  if (!f) {
-    return toast("Pilih foto bukti bayar", true);
+  const file = input?.files?.[0];
+
+  if (!file) {
+    toast("Pilih gambar bukti pembayaran terlebih dahulu.");
+    return;
   }
 
-  if (!f.type.startsWith("image/")) {
-    return toast("File harus berupa gambar", true);
+  if (!file.type.startsWith("image/")) {
+    toast("File harus berupa gambar.");
+    return;
   }
 
-  const ext = f.name.split(".").pop();
-
-  const path =
-    `${currentUser.id}/${id}-${Date.now()}.${ext}`;
-
-  const up = await db.storage
-    .from("bukti-bayar")
-    .upload(path, f);
-
-  if (up.error) {
-    return toast(up.error.message, true);
+  if (file.size > 5 * 1024 * 1024) {
+    toast("Ukuran gambar maksimal 5 MB.");
+    return;
   }
 
-  const { error } = await db.rpc("kirim_bukti", {
-    p_order_id: Number(id),
-    p_path: path
-  });
+  try {
+    const extension = file.name.split(".").pop();
 
-  if (error) {
-    return toast(error.message, true);
+    const path =
+      `${currentUser.id}/${orderId}/${Date.now()}.${extension}`;
+
+    const { error: uploadError } = await db.storage
+      .from("bukti-bayar")
+      .upload(path, file, {
+        upsert: true
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { error: rpcError } = await db.rpc("kirim_bukti", {
+      p_order_id: orderId,
+      p_path: path
+    });
+
+    if (rpcError) throw rpcError;
+
+    toast("Bukti pembayaran berhasil dikirim.");
+
+    loadMyOrders();
+
+  } catch (error) {
+    console.error(error);
+    toast("Upload gagal: " + error.message);
   }
-
-  toast("Bukti terkirim, menunggu verifikasi admin");
-
-  loadMyOrders();
 }
 
+
 /* =====================================================
-   ADMIN: DASHBOARD
-===================================================== */
+   15. DASHBOARD ADMIN
+   ===================================================== */
 
 async function loadDashboard() {
-  const [
-    { data: o, error },
-    { data: p, error: productError }
-  ] = await Promise.all([
-    db.from("orders")
-      .select("*, profiles(nama_lengkap)")
-      .order("created_at", { ascending: false }),
+  if (!isAdmin()) return;
 
-    db.from("products").select("stok")
-  ]);
+  try {
+    const { data: orders, error: orderError } = await db
+      .from("orders")
+      .select("*");
 
-  if (error || productError) {
-    return toast(
-      (error || productError).message,
-      true
+    if (orderError) throw orderError;
+
+    const { data: productsData, error: productError } = await db
+      .from("products")
+      .select("*");
+
+    if (productError) throw productError;
+
+    const { data: payments, error: paymentError } = await db
+      .from("payments")
+      .select("*");
+
+    if (paymentError) throw paymentError;
+
+    const verifiedPayments = (payments || [])
+      .filter((p) => p.status === "valid");
+
+    const verifiedOrderIds = verifiedPayments.map(
+      (p) => p.order_id
     );
-  }
 
-  $("st1").textContent = rupiah(
-    o.filter((x) =>
-      !["menunggu_pembayaran", "batal"].includes(x.status)
-    ).reduce(
-      (a, x) => a + Number(x.total_harga),
-      0
-    )
-  );
+    const sales = (orders || [])
+      .filter((o) => verifiedOrderIds.includes(o.id))
+      .reduce((sum, o) => sum + Number(o.total_harga), 0);
 
-  $("st2").textContent = o.length;
+    const waiting = (payments || [])
+      .filter((p) => p.status === "menunggu").length;
 
-  $("st3").textContent = o.filter(
-    (x) => x.status === "menunggu_pembayaran"
-  ).length;
+    const lowStock = (productsData || [])
+      .filter((p) => p.stok <= 5).length;
 
-  $("st4").textContent = p.filter(
-    (x) => x.stok <= 5
-  ).length;
+    $("#st1").textContent = rupiah(sales);
+    $("#st2").textContent = orders.length;
+    $("#st3").textContent = waiting;
+    $("#st4").textContent = lowStock;
 
-  $("recentTable").innerHTML = `
-    <tr>
-      <th>No.</th>
-      <th>Pelanggan</th>
-      <th>Total</th>
-      <th>Status</th>
-    </tr>
+    const recent = [...(orders || [])]
+      .sort((a, b) =>
+        new Date(b.created_at) - new Date(a.created_at)
+      )
+      .slice(0, 5);
 
-    ${o.slice(0, 8).map((x) => `
+    $("#recentTable").innerHTML = `
       <tr>
-        <td>#${x.id}</td>
-        <td>${esc(x.profiles?.nama_lengkap || "-")}</td>
-        <td>${rupiah(x.total_harga)}</td>
-        <td>${STATUS[x.status] || x.status}</td>
+        <th>ID</th>
+        <th>Total</th>
+        <th>Status</th>
+        <th>Tanggal</th>
       </tr>
-    `).join("")}
-  `;
+
+      ${recent.map((order) => `
+        <tr>
+          <td>#${order.id}</td>
+          <td>${rupiah(order.total_harga)}</td>
+          <td>${statusLabel(order.status)}</td>
+          <td>${formatDate(order.created_at)}</td>
+        </tr>
+      `).join("")}
+    `;
+
+  } catch (error) {
+    console.error(error);
+    toast("Dashboard gagal dimuat: " + error.message);
+  }
 }
 
+
 /* =====================================================
-   ADMIN: KELOLA PRODUK
-===================================================== */
+   16. MANAJEMEN PRODUK ADMIN
+   ===================================================== */
 
 async function loadProducts() {
-  const [
-    { data: cats, error: catError },
-    { data, error }
-  ] = await Promise.all([
-    db.from("categories")
-      .select("*")
-      .order("nama_kategori"),
+  if (!isAdmin()) return;
 
-    db.from("products")
-      .select("*, categories(nama_kategori)")
-      .order("id")
-  ]);
+  await loadCategories();
 
-  if (error || catError) {
-    return toast(
-      (error || catError).message,
-      true
-    );
+  const { data, error } = await db
+    .from("products")
+    .select(`
+      *,
+      categories(nama_kategori)
+    `)
+    .order("id", { ascending: false });
+
+  if (error) {
+    console.error(error);
+    toast("Gagal memuat produk.");
+    return;
   }
 
   products = data || [];
 
-  $("pCat").innerHTML =
-    '<option value="">Tanpa kategori</option>' +
-    (cats || []).map((c) => `
-      <option value="${c.id}">
-        ${esc(c.nama_kategori)}
-      </option>
-    `).join("");
+  $("#pCat").innerHTML = categories.map((cat) => `
+    <option value="${cat.id}">
+      ${esc(cat.nama_kategori)}
+    </option>
+  `).join("");
 
-  $("productTable").innerHTML = `
+  $("#productTable").innerHTML = `
     <tr>
-      <th>Foto</th>
-      <th>Nama</th>
-      <th>Kategori</th>
+      <th>Nama Produk</th>
       <th>Harga</th>
       <th>Stok</th>
+      <th>Kategori</th>
       <th>Aksi</th>
     </tr>
 
-    ${data.map((p) => `
+    ${products.map((product) => `
       <tr>
-        <td>
-          ${p.gambar_url
-            ? `<img
-                src="${esc(p.gambar_url)}"
-                alt=""
-                width="40"
-                height="40"
-                style="object-fit:contain"
-                onerror="this.replaceWith('🧴')">
-              `
-            : "🧴"}
-        </td>
-
-        <td>${esc(p.nama_produk)}</td>
-
-        <td>${esc(p.categories?.nama_kategori || "-")}</td>
-
-        <td>${rupiah(p.harga)}</td>
-
-        <td>${p.stok}</td>
-
+        <td>${esc(product.nama_produk)}</td>
+        <td>${rupiah(product.harga)}</td>
+        <td>${product.stok}</td>
+        <td>${esc(product.categories?.nama_kategori || "-")}</td>
         <td>
           <button
-            class="btn alt sm"
-            data-act="edit"
-            data-id="${p.id}">
-            Ubah
+            class="btn sm"
+            data-act="edit-product"
+            data-id="${product.id}">
+            Edit
           </button>
 
           <button
             class="btn alt sm"
-            data-act="del"
-            data-id="${p.id}">
+            data-act="delete-product"
+            data-id="${product.id}">
             Hapus
           </button>
         </td>
@@ -896,338 +1047,513 @@ async function loadProducts() {
   `;
 }
 
+
 /* =====================================================
-   FORM PRODUK
-===================================================== */
+   17. SIMPAN PRODUK
+   ===================================================== */
 
-function resetProductForm() {
-  $("productForm").reset();
-  $("pId").value = "";
-}
-
-$("pReset").onclick = resetProductForm;
-
-$("productForm").onsubmit = async (e) => {
+$("#productForm").addEventListener("submit", async (e) => {
   e.preventDefault();
 
-  const row = {
-    nama_produk: $("pName").value,
-    category_id: $("pCat").value || null,
-    harga: Number($("pPrice").value),
-    stok: Number($("pStock").value),
-    gambar_url: $("pImg").value || null,
-    deskripsi: $("pDesc").value
+  if (!isAdmin()) return;
+
+  const id = $("#pId").value;
+
+  const product = {
+    nama_produk: $("#pName").value.trim(),
+    category_id: $("#pCat").value
+      ? Number($("#pCat").value)
+      : null,
+    harga: Number($("#pPrice").value),
+    stok: Number($("#pStock").value),
+    gambar_url: $("#pImg").value.trim() || null,
+    deskripsi: $("#pDesc").value.trim()
   };
 
-  const r = $("pId").value
-    ? await db.from("products")
-        .update(row)
-        .eq("id", $("pId").value)
-    : await db.from("products")
-        .insert(row);
-
-  if (r.error) {
-    return toast(r.error.message, true);
+  if (!product.nama_produk) {
+    toast("Nama produk wajib diisi.");
+    return;
   }
 
-  toast("Produk berhasil disimpan");
+  if (product.harga < 0 || product.stok < 0) {
+    toast("Harga dan stok tidak boleh negatif.");
+    return;
+  }
 
-  resetProductForm();
-  loadProducts();
-};
+  try {
+    let result;
+
+    if (id) {
+      result = await db
+        .from("products")
+        .update(product)
+        .eq("id", Number(id));
+    } else {
+      result = await db
+        .from("products")
+        .insert(product);
+    }
+
+    if (result.error) throw result.error;
+
+    toast("Produk berhasil disimpan.");
+
+    resetProductForm();
+
+    loadProducts();
+
+  } catch (error) {
+    console.error(error);
+    toast("Gagal menyimpan produk: " + error.message);
+  }
+});
+
 
 /* =====================================================
-   ADMIN: PESANAN
-===================================================== */
+   18. EDIT PRODUK
+   ===================================================== */
 
-async function loadAdminOrders() {
-  const { data, error } = await db
-    .from("orders")
-    .select(`
-      *,
-      profiles(nama_lengkap),
-      order_items(
-        qty,
-        products(nama_produk)
-      ),
-      payments(*)
-    `)
-    .order("created_at", {
-      ascending: false
-    });
+function editProduct(productId) {
+  const product = products.find(
+    (p) => p.id === Number(productId)
+  );
 
-  if (error) {
-    return toast(error.message, true);
-  }
+  if (!product) return;
 
-  $("adminOrderList").innerHTML = data.length
-    ? data.map((o) => {
-        const py = Array.isArray(o.payments)
-          ? o.payments[0]
-          : o.payments;
+  $("#pId").value = product.id;
+  $("#pName").value = product.nama_produk;
+  $("#pCat").value = product.category_id || "";
+  $("#pPrice").value = product.harga;
+  $("#pStock").value = product.stok;
+  $("#pImg").value = product.gambar_url || "";
+  $("#pDesc").value = product.deskripsi || "";
 
-        const bukti = py?.bukti_url
-          ? `
-            <button
-              class="btn alt sm"
-              data-act="viewproof"
-              data-path="${esc(py.bukti_url)}">
-              Lihat bukti bayar
-            </button>
-          `
-          : '<span class="muted">Belum ada bukti bayar</span>';
-
-        const verif =
-          py?.bukti_url &&
-          py.status !== "valid" &&
-          o.status === "menunggu_pembayaran"
-            ? `
-              <button class="btn sm"
-                data-act="valid"
-                data-id="${o.id}">
-                Verifikasi
-              </button>
-
-              <button class="btn alt sm"
-                data-act="reject"
-                data-id="${o.id}">
-                Tolak
-              </button>
-            `
-            : "";
-
-        const opsi = Object.keys(STATUS).map((s) => `
-          <option value="${s}"
-            ${s === o.status ? "selected" : ""}>
-            ${STATUS[s]}
-          </option>
-        `).join("");
-
-        return `
-          <div class="card">
-            <b>
-              #${o.id} ·
-              ${esc(o.profiles?.nama_lengkap || "-")}
-            </b>
-
-            · ${rupiah(o.total_harga)}
-
-            <p class="muted">
-              ${esc(o.alamat_kirim)}
-              · ${esc(py?.metode || "")}
-              · bayar: ${esc(py?.status || "-")}
-            </p>
-
-            <p class="muted">
-              ${o.order_items.map((i) =>
-                esc(i.products?.nama_produk) +
-                " ×" + i.qty
-              ).join(", ")}
-            </p>
-
-            <p>${bukti} ${verif}</p>
-
-            <p style="max-width:240px">
-              <select
-                data-orderstatus="${o.id}"
-                aria-label="Status pesanan">
-                ${opsi}
-              </select>
-            </p>
-          </div>
-        `;
-      }).join("")
-    : '<p class="muted">Belum ada pesanan.</p>';
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
 }
 
+function resetProductForm() {
+  $("#productForm").reset();
+  $("#pId").value = "";
+}
+
+$("#pReset").addEventListener("click", resetProductForm);
+
+
 /* =====================================================
-   AKSI TOMBOL
-===================================================== */
+   19. HAPUS PRODUK
+   ===================================================== */
 
-const ACTIONS = {
+async function deleteProduct(productId) {
+  if (!isAdmin()) return;
 
-  add(b) {
-    const p = products.find(
-      (x) => x.id === Number(b.dataset.id)
-    );
+  const yakin = confirm(
+    "Apakah kamu yakin ingin menghapus produk ini?"
+  );
 
-    if (!p) return;
+  if (!yakin) return;
 
-    cart.add(p);
-    updateCartCount();
-    toast("Produk masuk keranjang");
-  },
+  const { error } = await db
+    .from("products")
+    .delete()
+    .eq("id", Number(productId));
 
-  remove(b) {
-    const c = cart.get();
-
-    c.splice(Number(b.dataset.idx), 1);
-
-    cart.set(c);
-    renderCart();
-  },
-
-  proof(b) {
-    sendProof(b.dataset.id);
-  },
-
-  edit(b) {
-    const p = products.find(
-      (x) => x.id === Number(b.dataset.id)
-    );
-
-    if (!p) return;
-
-    $("pId").value = p.id;
-    $("pName").value = p.nama_produk;
-    $("pCat").value = p.category_id || "";
-    $("pPrice").value = p.harga;
-    $("pStock").value = p.stok;
-    $("pImg").value = p.gambar_url || "";
-    $("pDesc").value = p.deskripsi || "";
-
-    scrollTo(0, 0);
-  },
-
-  async del(b) {
-    if (!confirm("Hapus produk ini?")) return;
-
-    const { error } = await db
-      .from("products")
-      .delete()
-      .eq("id", b.dataset.id);
-
-    if (error) {
-      return toast(
-        "Gagal hapus: " + error.message,
-        true
-      );
-    }
-
-    toast("Produk dihapus");
-    loadProducts();
-  },
-
-  async viewproof(b) {
-    const { data, error } = await db.storage
-      .from("bukti-bayar")
-      .createSignedUrl(b.dataset.path, 300);
-
-    if (error) {
-      return toast(error.message, true);
-    }
-
-    window.open(data.signedUrl, "_blank");
-  },
-
-  async valid(b) {
-    const a = await db.from("payments")
-      .update({ status: "valid" })
-      .eq("order_id", b.dataset.id);
-
-    if (a.error) {
-      return toast(a.error.message, true);
-    }
-
-    const o = await db.from("orders")
-      .update({ status: "dikemas" })
-      .eq("id", b.dataset.id);
-
-    if (o.error) {
-      return toast(o.error.message, true);
-    }
-
-    toast("Pembayaran valid, pesanan dikemas");
-
-    loadAdminOrders();
-  },
-
-  async reject(b) {
-    const { error } = await db.from("payments")
-      .update({
-        status: "ditolak",
-        bukti_url: null
-      })
-      .eq("order_id", b.dataset.id);
-
-    if (error) {
-      return toast(error.message, true);
-    }
-
-    toast("Bukti ditolak, pelanggan diminta kirim ulang");
-
-    loadAdminOrders();
+  if (error) {
+    toast("Gagal menghapus produk: " + error.message);
+    return;
   }
-};
+
+  toast("Produk berhasil dihapus.");
+
+  loadProducts();
+}
+
 
 /* =====================================================
-   EVENT DELEGATION
-===================================================== */
+   20. KELOLA PESANAN ADMIN
+   ===================================================== */
 
-document.addEventListener("click", (e) => {
+async function loadAdminOrders() {
+  if (!isAdmin()) return;
+
+  try {
+    const { data: orders, error } = await db
+      .from("orders")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    if (!orders.length) {
+      $("#adminOrderList").innerHTML =
+        "<p>Belum ada pesanan masuk.</p>";
+      return;
+    }
+
+    const orderIds = orders.map((o) => o.id);
+
+    const { data: profiles, error: profileError } = await db
+      .from("profiles")
+      .select("*");
+
+    if (profileError) throw profileError;
+
+    const { data: items, error: itemError } = await db
+      .from("order_items")
+      .select(`
+        *,
+        products(nama_produk)
+      `)
+      .in("order_id", orderIds);
+
+    if (itemError) throw itemError;
+
+    const { data: payments, error: paymentError } = await db
+      .from("payments")
+      .select("*")
+      .in("order_id", orderIds);
+
+    if (paymentError) throw paymentError;
+
+    $("#adminOrderList").innerHTML = orders.map((order) => {
+      const profile = profiles.find(
+        (p) => p.id === order.user_id
+      );
+
+      const orderItems = items.filter(
+        (i) => i.order_id === order.id
+      );
+
+      const payment = payments.find(
+        (p) => p.order_id === order.id
+      );
+
+      return `
+        <div class="card">
+          <h3>Pesanan #${order.id}</h3>
+
+          <p>Pelanggan:
+            ${esc(profile?.nama_lengkap || "Pelanggan")}
+          </p>
+
+          <p>Alamat:
+            ${esc(order.alamat_kirim)}
+          </p>
+
+          <p>Tanggal:
+            ${formatDate(order.created_at)}
+          </p>
+
+          <p>Status pesanan:
+            <strong>${statusLabel(order.status)}</strong>
+          </p>
+
+          <h4>Produk:</h4>
+
+          ${orderItems.map((item) => `
+            <p>
+              ${esc(item.products?.nama_produk || "Produk")}
+              x ${item.qty}
+            </p>
+          `).join("")}
+
+          <h3>Total: ${rupiah(order.total_harga)}</h3>
+
+          <p>Status pembayaran:
+            ${esc(payment?.status || "menunggu")}
+          </p>
+
+          <p>Metode pembayaran:
+            ${esc(payment?.metode || "-")}
+          </p>
+
+          <button
+            class="btn sm"
+            data-act="view-proof"
+            data-id="${order.id}">
+            Lihat bukti
+          </button>
+
+          <button
+            class="btn sm"
+            data-act="verify-payment"
+            data-id="${order.id}">
+            Verifikasi
+          </button>
+
+          <button
+            class="btn alt sm"
+            data-act="reject-payment"
+            data-id="${order.id}">
+            Tolak pembayaran
+          </button>
+
+          <label>Ubah status pesanan</label>
+
+          <select id="status-${order.id}">
+            ${Object.entries(STATUS).map(([key, label]) => `
+              <option
+                value="${key}"
+                ${order.status === key ? "selected" : ""}>
+                ${label}
+              </option>
+            `).join("")}
+          </select>
+
+          <button
+            class="btn sm"
+            data-act="update-order"
+            data-id="${order.id}">
+            Simpan status
+          </button>
+        </div>
+      `;
+    }).join("");
+
+  } catch (error) {
+    console.error(error);
+    toast("Gagal memuat pesanan: " + error.message);
+  }
+}
+
+
+/* =====================================================
+   21. LIHAT BUKTI PEMBAYARAN
+   ===================================================== */
+
+async function viewProof(orderId) {
+  const { data: payment, error } = await db
+    .from("payments")
+    .select("bukti_url")
+    .eq("order_id", Number(orderId))
+    .maybeSingle();
+
+  if (error) {
+    toast(error.message);
+    return;
+  }
+
+  if (!payment?.bukti_url) {
+    toast("Pelanggan belum mengirim bukti pembayaran.");
+    return;
+  }
+
+  const { data, error: storageError } = await db.storage
+    .from("bukti-bayar")
+    .createSignedUrl(payment.bukti_url, 300);
+
+  if (storageError) {
+    toast("Tidak dapat membuka bukti: " + storageError.message);
+    return;
+  }
+
+  window.open(data.signedUrl, "_blank");
+}
+
+
+/* =====================================================
+   22. VERIFIKASI PEMBAYARAN
+   ===================================================== */
+
+async function verifyPayment(orderId) {
+  if (!confirm("Verifikasi pembayaran pesanan ini?")) {
+    return;
+  }
+
+  const { error } = await db
+    .from("payments")
+    .update({
+      status: "valid"
+    })
+    .eq("order_id", Number(orderId));
+
+  if (error) {
+    toast("Gagal memverifikasi: " + error.message);
+    return;
+  }
+
+  toast("Pembayaran berhasil diverifikasi.");
+
+  loadAdminOrders();
+  loadDashboard();
+}
+
+
+/* =====================================================
+   23. TOLAK PEMBAYARAN
+   ===================================================== */
+
+async function rejectPayment(orderId) {
+  if (!confirm("Tolak pembayaran pesanan ini?")) {
+    return;
+  }
+
+  const { error } = await db
+    .from("payments")
+    .update({
+      status: "ditolak"
+    })
+    .eq("order_id", Number(orderId));
+
+  if (error) {
+    toast("Gagal menolak pembayaran: " + error.message);
+    return;
+  }
+
+  toast("Pembayaran ditolak.");
+
+  loadAdminOrders();
+}
+
+
+/* =====================================================
+   24. UBAH STATUS PESANAN
+   ===================================================== */
+
+async function updateOrderStatus(orderId) {
+  const select = $("#status-" + orderId);
+
+  const status = select.value;
+
+  const { error } = await db
+    .from("orders")
+    .update({
+      status: status
+    })
+    .eq("id", Number(orderId));
+
+  if (error) {
+    toast("Gagal mengubah status: " + error.message);
+    return;
+  }
+
+  toast("Status pesanan berhasil diperbarui.");
+
+  loadAdminOrders();
+  loadDashboard();
+}
+
+
+/* =====================================================
+   25. EVENT TOMBOL APLIKASI
+   ===================================================== */
+
+document.addEventListener("click", async (e) => {
   const tab = e.target.closest("[data-view]");
 
   if (tab) {
-    return showView(tab.dataset.view);
+    if (!currentUser) return;
+
+    const view = tab.dataset.view;
+
+    if (isAdmin() && ![
+      "dashboard",
+      "produk",
+      "adminpesanan"
+    ].includes(view)) return;
+
+    if (!isAdmin() && ![
+      "katalog",
+      "keranjang",
+      "pesanan"
+    ].includes(view)) return;
+
+    showView(view);
+    return;
   }
 
-  const b = e.target.closest("[data-act]");
+  const button = e.target.closest("[data-act]");
 
-  if (b && ACTIONS[b.dataset.act]) {
-    ACTIONS[b.dataset.act](b);
+  if (!button) return;
+
+  const action = button.dataset.act;
+  const id = button.dataset.id;
+
+  switch (action) {
+
+    case "add-cart":
+      addToCart(id);
+      break;
+
+    case "plus-cart":
+      changeCart(id, "plus");
+      break;
+
+    case "minus-cart":
+      changeCart(id, "minus");
+      break;
+
+    case "remove-cart":
+      changeCart(id, "remove");
+      break;
+
+    case "upload-proof":
+      await uploadProof(id);
+      break;
+
+    case "edit-product":
+      editProduct(id);
+      break;
+
+    case "delete-product":
+      await deleteProduct(id);
+      break;
+
+    case "view-proof":
+      await viewProof(id);
+      break;
+
+    case "verify-payment":
+      await verifyPayment(id);
+      break;
+
+    case "reject-payment":
+      await rejectPayment(id);
+      break;
+
+    case "update-order":
+      await updateOrderStatus(id);
+      break;
   }
 });
 
-/* =====================================================
-   UPDATE QTY DAN STATUS PESANAN
-===================================================== */
-
-document.addEventListener("change", async (e) => {
-
-  if (e.target.dataset.qty !== undefined) {
-    const c = cart.get();
-    const i = Number(e.target.dataset.qty);
-
-    c[i].qty = Math.max(
-      1,
-      Math.min(
-        c[i].stok,
-        Number(e.target.value) || 1
-      )
-    );
-
-    cart.set(c);
-    renderCart();
-
-  } else if (e.target.dataset.orderstatus) {
-
-    const { error } = await db
-      .from("orders")
-      .update({
-        status: e.target.value
-      })
-      .eq("id", e.target.dataset.orderstatus);
-
-    if (error) {
-      return toast(error.message, true);
-    }
-
-    toast("Status pesanan diperbarui");
-  }
-});
 
 /* =====================================================
-   MEMANTAU PERUBAHAN STATUS AUTENTIKASI
-===================================================== */
+   26. PERUBAHAN SESSION SUPABASE
+   ===================================================== */
 
 db.auth.onAuthStateChange((event, session) => {
   if (event === "SIGNED_OUT") {
-    setLoggedIn(null);
+    currentUser = null;
+    currentProfile = null;
+
+    setLoggedIn(null, null);
   }
 });
 
-/* =====================================================
-   MULAI APLIKASI
-===================================================== */
 
-restoreSession();
+/* =====================================================
+   27. INISIALISASI APLIKASI
+   ===================================================== */
+
+async function initApp() {
+  $("#loginView").hidden = false;
+  $("#appView").hidden = true;
+
+  try {
+    await restoreSession();
+  } catch (error) {
+    console.error("Inisialisasi gagal:", error);
+    showMessage("Gagal memulai aplikasi.");
+  }
+}
+
+initApp();
+
+
+/* =====================================================
+   AKHIR FILE APP.JS
+   ECA GLOW BEAUTY
+   ===================================================== */
