@@ -1,101 +1,498 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Eca Glow – Toko Skincare Online</title>
-<link rel="stylesheet" href="style.css">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js"></script>
-<script src="app.js" defer></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <meta name="theme-color" content="#f8dce8">
+
+  <title>Eca Glow - Toko Skincare Online</title>
+
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Konfigurasi -->
+  <script src="config.js"></script>
+
+  <!-- Aplikasi -->
+  <script src="app.js" defer></script>
 </head>
+
 <body>
 
-<!-- ============ LOGIN ============ -->
+<!-- ==================================
+     LOGIN DAN PENDAFTARAN
+=================================== -->
+
 <section id="loginView" hidden>
+
   <div class="login">
-    <div class="art"><h2>Kulit sehat, percaya diri tiap hari.</h2><p style="opacity:.8">Belanja skincare SKIN1004 di Eca Glow.</p></div>
+
+    <div class="art">
+      <h2>Kulit sehat, percaya diri setiap hari.</h2>
+
+      <p style="opacity:.8">
+        Belanja skincare SKIN1004
+        hanya di Eca Glow Beauty.
+      </p>
+    </div>
+
     <form id="loginForm">
-      <div class="brand">Eca Glow</div>
-      <div id="nameWrap" hidden><label for="regName">Nama lengkap</label><input id="regName"></div>
-      <label for="loginEmail">Email atau username</label><input id="loginEmail" type="text" autocomplete="username" required>
-      <label for="loginPass">Kata sandi</label><input id="loginPass" type="password" minlength="6" autocomplete="current-password" required>
-      <p style="margin-top:18px"><button class="btn" id="loginBtn">Masuk</button>
-      <button type="button" class="btn alt" id="switchBtn">Daftar akun</button></p>
-      <p class="msg" id="loginMsg"></p>
+
+      <div class="brand">
+        Eca Glow
+      </div>
+
+      <h2>Selamat Datang</h2>
+
+      <p class="muted">
+        Masuk atau buat akun Eca Glow Beauty.
+      </p>
+
+      <!-- NAMA LENGKAP -->
+      <div id="nameWrap" hidden>
+
+        <label for="regName">
+          Nama lengkap
+        </label>
+
+        <input
+          id="regName"
+          type="text"
+          placeholder="Masukkan nama lengkap"
+          autocomplete="name"
+        >
+
+      </div>
+
+      <!-- EMAIL -->
+      <label for="loginEmail">
+        Email atau username
+      </label>
+
+      <input
+        id="loginEmail"
+        type="text"
+        placeholder="Masukkan email"
+        autocomplete="username"
+        required
+      >
+
+      <!-- PASSWORD -->
+      <label for="loginPass">
+        Kata sandi
+      </label>
+
+      <input
+        id="loginPass"
+        type="password"
+        minlength="6"
+        placeholder="Minimal 6 karakter"
+        autocomplete="current-password"
+        required
+      >
+
+      <!-- TOMBOL -->
+      <div style="margin-top:18px">
+
+        <button
+          type="submit"
+          class="btn"
+          id="loginBtn">
+          Masuk
+        </button>
+
+        <button
+          type="button"
+          class="btn alt"
+          id="switchBtn">
+          Daftar akun
+        </button>
+
+      </div>
+
+      <!-- PESAN -->
+      <p
+        class="msg"
+        id="loginMsg"
+        aria-live="polite">
+      </p>
+
+      <p class="muted">
+        Dengan menggunakan Eca Glow,
+        kamu dapat berbelanja produk skincare
+        dengan mudah.
+      </p>
+
     </form>
+
   </div>
+
 </section>
 
-<!-- ============ APLIKASI ============ -->
+
+<!-- ==================================
+     APLIKASI UTAMA
+=================================== -->
+
 <section id="appView" hidden>
+
+  <!-- HEADER -->
   <header>
-    <span class="brand">Eca Glow</span>
-    <div class="tabs" id="tabs"></div>
-    <div><span class="who" id="userLabel"></span> <button class="btn alt sm" id="logoutBtn">Keluar</button></div>
+
+    <span class="brand">
+      Eca Glow
+    </span>
+
+    <div
+      class="tabs"
+      id="tabs">
+    </div>
+
+    <div>
+
+      <span
+        class="who"
+        id="userLabel">
+      </span>
+
+      <button
+        class="btn alt sm"
+        id="logoutBtn">
+        Keluar
+      </button>
+
+    </div>
+
   </header>
 
+
   <main>
-    <!-- Pelanggan: katalog -->
-    <div class="view" id="v-katalog" hidden>
-      <h1>Katalog produk</h1>
-      <div class="tools"><input id="search" type="search" placeholder="Cari produk" aria-label="Cari produk">
-        <select id="catFilter" aria-label="Kategori"><option value="">Semua kategori</option></select></div>
-      <div class="grid" id="grid"></div>
+
+
+    <!-- ==================================
+         KATALOG PELANGGAN
+    =================================== -->
+
+    <div
+      class="view"
+      id="v-katalog"
+      hidden>
+
+      <h1>Katalog Produk</h1>
+
+      <p class="muted">
+        Temukan skincare terbaik untuk kulitmu.
+      </p>
+
+      <div class="tools">
+
+        <input
+          id="search"
+          type="search"
+          placeholder="Cari produk..."
+          aria-label="Cari produk">
+
+        <select
+          id="catFilter"
+          aria-label="Kategori">
+
+          <option value="">
+            Semua kategori
+          </option>
+
+        </select>
+
+      </div>
+
+      <div
+        class="grid"
+        id="grid">
+      </div>
+
     </div>
 
-    <!-- Pelanggan: keranjang -->
-    <div class="view" id="v-keranjang" hidden>
-      <h1>Keranjang & checkout</h1>
+
+    <!-- ==================================
+         KERANJANG DAN CHECKOUT
+    =================================== -->
+
+    <div
+      class="view"
+      id="v-keranjang"
+      hidden>
+
+      <h1>Keranjang Belanja</h1>
+
       <div class="two">
-        <div class="card"><div id="cartBox"></div>
-          <label for="address">Alamat pengiriman</label><textarea id="address" rows="3"></textarea>
-          <label for="payMethod">Metode pembayaran</label>
-          <select id="payMethod"><option>Transfer bank</option><option>E-wallet</option></select></div>
-        <div class="card sum" style="height:fit-content"><div class="tot"><span>Total</span><span id="cartTotal">Rp 0</span></div>
-          <button class="btn" id="orderBtn" style="width:100%;margin-top:12px">Buat pesanan</button></div>
-      </div>
-    </div>
 
-    <!-- Pelanggan: pesanan -->
-    <div class="view" id="v-pesanan" hidden>
-      <h1>Pesanan saya</h1><div id="orderList"></div>
-    </div>
+        <div class="card">
 
-    <!-- Admin: dashboard -->
-    <div class="view" id="v-dashboard" hidden>
-      <h1>Dashboard admin</h1>
-      <div class="stats">
-        <div><b id="st1">–</b><small>Penjualan terverifikasi</small></div>
-        <div><b id="st2">–</b><small>Total pesanan</small></div>
-        <div><b id="st3">–</b><small>Menunggu pembayaran</small></div>
-        <div><b id="st4">–</b><small>Stok menipis (≤5)</small></div>
-      </div>
-      <div class="card"><h2>Pesanan terbaru</h2><table id="recentTable"></table></div>
-    </div>
+          <div id="cartBox"></div>
 
-    <!-- Admin: produk -->
-    <div class="view" id="v-produk" hidden>
-      <h1>Data produk</h1>
-      <form class="card" id="productForm"><input type="hidden" id="pId">
-        <div class="row2">
-          <div><label for="pName">Nama produk</label><input id="pName" required></div>
-          <div><label for="pCat">Kategori</label><select id="pCat"></select></div>
-          <div><label for="pPrice">Harga (Rp)</label><input id="pPrice" type="number" min="0" required></div>
-          <div><label for="pStock">Stok</label><input id="pStock" type="number" min="0" required></div>
+          <label for="address">
+            Alamat pengiriman
+          </label>
+
+          <textarea
+            id="address"
+            rows="3"
+            placeholder="Masukkan alamat lengkap">
+          </textarea>
+
+          <label for="payMethod">
+            Metode pembayaran
+          </label>
+
+          <select id="payMethod">
+
+            <option value="Transfer bank">
+              Transfer bank
+            </option>
+
+            <option value="E-wallet">
+              E-wallet
+            </option>
+
+          </select>
+
         </div>
-        <label for="pImg">Foto produk (mis. images/nama.jpg atau URL)</label><input id="pImg" type="text">
-        <label for="pDesc">Deskripsi</label><textarea id="pDesc" rows="2"></textarea>
-        <p style="margin-top:14px"><button class="btn">Simpan produk</button> <button type="button" class="btn alt" id="pReset">Batal</button></p>
-      </form>
-      <div class="card"><table id="productTable"></table></div>
+
+
+        <div
+          class="card sum"
+          style="height:fit-content">
+
+          <div class="tot">
+
+            <span>Total</span>
+
+            <span id="cartTotal">
+              Rp 0
+            </span>
+
+          </div>
+
+          <button
+            class="btn"
+            id="orderBtn"
+            style="width:100%;margin-top:12px">
+
+            Buat pesanan
+
+          </button>
+
+        </div>
+
+      </div>
+
     </div>
 
-    <!-- Admin: pesanan -->
-    <div class="view" id="v-adminpesanan" hidden>
-      <h1>Kelola pesanan</h1><div id="adminOrderList"></div>
+
+    <!-- ==================================
+         PESANAN PELANGGAN
+    =================================== -->
+
+    <div
+      class="view"
+      id="v-pesanan"
+      hidden>
+
+      <h1>Pesanan Saya</h1>
+
+      <div id="orderList"></div>
+
     </div>
+
+
+    <!-- ==================================
+         DASHBOARD ADMIN
+    =================================== -->
+
+    <div
+      class="view"
+      id="v-dashboard"
+      hidden>
+
+      <h1>Dashboard Admin</h1>
+
+      <div class="stats">
+
+        <div>
+          <b id="st1">–</b>
+          <small>Penjualan terverifikasi</small>
+        </div>
+
+        <div>
+          <b id="st2">–</b>
+          <small>Total pesanan</small>
+        </div>
+
+        <div>
+          <b id="st3">–</b>
+          <small>Menunggu pembayaran</small>
+        </div>
+
+        <div>
+          <b id="st4">–</b>
+          <small>Stok menipis (≤5)</small>
+        </div>
+
+      </div>
+
+      <div class="card">
+
+        <h2>Pesanan Terbaru</h2>
+
+        <table id="recentTable"></table>
+
+      </div>
+
+    </div>
+
+
+    <!-- ==================================
+         KELOLA PRODUK ADMIN
+    =================================== -->
+
+    <div
+      class="view"
+      id="v-produk"
+      hidden>
+
+      <h1>Data Produk</h1>
+
+      <form
+        class="card"
+        id="productForm">
+
+        <input
+          type="hidden"
+          id="pId">
+
+        <div class="row2">
+
+          <div>
+
+            <label for="pName">
+              Nama produk
+            </label>
+
+            <input
+              id="pName"
+              required
+              placeholder="Nama produk">
+
+          </div>
+
+          <div>
+
+            <label for="pCat">
+              Kategori
+            </label>
+
+            <select id="pCat"></select>
+
+          </div>
+
+          <div>
+
+            <label for="pPrice">
+              Harga (Rp)
+            </label>
+
+            <input
+              id="pPrice"
+              type="number"
+              min="0"
+              required>
+
+          </div>
+
+          <div>
+
+            <label for="pStock">
+              Stok
+            </label>
+
+            <input
+              id="pStock"
+              type="number"
+              min="0"
+              required>
+
+          </div>
+
+        </div>
+
+
+        <label for="pImg">
+          Foto produk (URL atau lokasi gambar)
+        </label>
+
+        <input
+          id="pImg"
+          type="text"
+          placeholder="images/nama.jpg">
+
+        <label for="pDesc">
+          Deskripsi produk
+        </label>
+
+        <textarea
+          id="pDesc"
+          rows="2">
+        </textarea>
+
+
+        <p style="margin-top:14px">
+
+          <button class="btn">
+            Simpan produk
+          </button>
+
+          <button
+            type="button"
+            class="btn alt"
+            id="pReset">
+            Batal
+          </button>
+
+        </p>
+
+      </form>
+
+
+      <div class="card">
+
+        <table id="productTable"></table>
+
+      </div>
+
+    </div>
+
+
+    <!-- ==================================
+         KELOLA PESANAN ADMIN
+    =================================== -->
+
+    <div
+      class="view"
+      id="v-adminpesanan"
+      hidden>
+
+      <h1>Kelola Pesanan</h1>
+
+      <div id="adminOrderList"></div>
+
+    </div>
+
+
   </main>
+
 </section>
 
 </body>
