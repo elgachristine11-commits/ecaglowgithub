@@ -1,8 +1,8 @@
 
 /* =====================================================
    ECA GLOW BEAUTY
-   Aplikasi Toko Skincare Online
-   Database: Supabase
+   APLIKASI TOKO SKINCARE ONLINE
+   DATABASE: SUPABASE
    ===================================================== */
 
 
@@ -26,8 +26,11 @@ const $ = (selector) => document.querySelector(selector);
 
 let currentUser = null;
 let currentProfile = null;
+
 let products = [];
 let categories = [];
+let reportRows = [];
+
 let registerMode = false;
 
 const CART_KEY = "ecaglow_cart";
@@ -139,9 +142,7 @@ function setLoggedIn(user, profile) {
   $("#loginView").hidden = loggedIn;
   $("#appView").hidden = !loggedIn;
 
-  if (!loggedIn) {
-    return;
-  }
+  if (!loggedIn) return;
 
   $("#userLabel").textContent =
     profile.nama_lengkap || user.email;
@@ -156,6 +157,10 @@ function setLoggedIn(user, profile) {
 }
 
 
+/* =====================================================
+   5. MENU ADMIN DAN PELANGGAN
+   ===================================================== */
+
 function buildTabs() {
   const tabs = $("#tabs");
 
@@ -165,7 +170,8 @@ function buildTabs() {
     ? [
         ["dashboard", "Dashboard"],
         ["produk", "Produk"],
-        ["adminpesanan", "Kelola Pesanan"]
+        ["adminpesanan", "Kelola Pesanan"],
+        ["laporan", "Cetak Laporan"]
       ]
     : [
         ["katalog", "Katalog"],
@@ -185,17 +191,38 @@ function buildTabs() {
 
 
 /* =====================================================
-   5. PEMBATASAN AKSES HALAMAN
+   6. MEMBUAT HALAMAN LAPORAN
+   ===================================================== */
+
+function ensureReportView() {
+  let reportView = $("#v-laporan");
+
+  if (!reportView) {
+    reportView = document.createElement("section");
+
+    reportView.id = "v-laporan";
+    reportView.className = "view";
+    reportView.hidden = true;
+
+    $("#appView").appendChild(reportView);
+  }
+
+  return reportView;
+}
+
+
+/* =====================================================
+   7. PEMBATASAN AKSES HALAMAN
    ===================================================== */
 
 function showView(view) {
-
   if (!requireLogin()) return;
 
   const adminViews = [
     "dashboard",
     "produk",
-    "adminpesanan"
+    "adminpesanan",
+    "laporan"
   ];
 
   const customerViews = [
@@ -216,13 +243,21 @@ function showView(view) {
       : "katalog";
   }
 
+  // Pastikan halaman laporan tersedia
+  if (view === "laporan") {
+    ensureReportView();
+  }
+
   document.querySelectorAll(".view").forEach((el) => {
     el.hidden = true;
   });
 
   const target = $("#v-" + view);
 
-  if (!target) return;
+  if (!target) {
+    console.error("Halaman tidak ditemukan:", view);
+    return;
+  }
 
   target.hidden = false;
 
@@ -239,7 +274,8 @@ function showView(view) {
     pesanan: loadMyOrders,
     dashboard: loadDashboard,
     produk: loadProducts,
-    adminpesanan: loadAdminOrders
+    adminpesanan: loadAdminOrders,
+    laporan: loadReport
   };
 
   if (loaders[view]) {
@@ -249,7 +285,7 @@ function showView(view) {
 
 
 /* =====================================================
-   6. MEMULIHKAN SESSION LOGIN
+   8. MEMULIHKAN SESSION LOGIN
    ===================================================== */
 
 async function getProfile(userId) {
@@ -263,7 +299,6 @@ async function getProfile(userId) {
 
   return data;
 }
-
 
 async function restoreSession() {
   const { data, error } = await db.auth.getSession();
@@ -299,7 +334,7 @@ async function restoreSession() {
       await db.auth.signOut();
 
       showMessage(
-        "Profil akun belum tersedia. Silakan hubungi administrator."
+        "Profil akun belum tersedia. Hubungi administrator."
       );
 
       return;
@@ -322,7 +357,7 @@ async function restoreSession() {
 
 
 /* =====================================================
-   7. GANTI MODE LOGIN DAN DAFTAR
+   9. GANTI MODE LOGIN DAN DAFTAR
    ===================================================== */
 
 $("#switchBtn").addEventListener("click", () => {
@@ -344,7 +379,7 @@ $("#switchBtn").addEventListener("click", () => {
 
 
 /* =====================================================
-   8. LOGIN DAN PENDAFTARAN
+   10. LOGIN DAN PENDAFTARAN
    ===================================================== */
 
 $("#loginForm").addEventListener("submit", async (e) => {
@@ -387,7 +422,6 @@ $("#loginForm").addEventListener("submit", async (e) => {
   btn.textContent = "Memproses...";
 
   try {
-
     if (registerMode) {
 
       const { data, error } = await db.auth.signUp({
@@ -403,7 +437,6 @@ $("#loginForm").addEventListener("submit", async (e) => {
       if (error) throw error;
 
       if (data.session) {
-
         showMessage(
           "Pendaftaran berhasil! Selamat datang di Eca Glow.",
           "success"
@@ -412,7 +445,6 @@ $("#loginForm").addEventListener("submit", async (e) => {
         await restoreSession();
 
       } else {
-
         showMessage(
           "Akun berhasil dibuat. Silakan periksa email jika konfirmasi diperlukan."
         );
@@ -451,7 +483,7 @@ $("#loginForm").addEventListener("submit", async (e) => {
 
 
 /* =====================================================
-   9. LOGOUT
+   11. LOGOUT
    ===================================================== */
 
 $("#logoutBtn").addEventListener("click", async () => {
@@ -478,7 +510,7 @@ $("#logoutBtn").addEventListener("click", async () => {
 
 
 /* =====================================================
-   10. MENGAMBIL KATEGORI
+   12. MENGAMBIL KATEGORI
    ===================================================== */
 
 async function loadCategories() {
@@ -500,7 +532,7 @@ async function loadCategories() {
 
 
 /* =====================================================
-   11. KATALOG PRODUK
+   13. KATALOG PRODUK
    ===================================================== */
 
 async function loadCatalog() {
@@ -593,16 +625,11 @@ $("#catFilter").addEventListener("change", renderCatalog);
 
 
 /* =====================================================
-   12. KERANJANG BELANJA
+   14. KERANJANG BELANJA
    ===================================================== */
 
 function addToCart(productId) {
-  if (!requireLogin()) return;
-
-  if (isAdmin()) {
-    toast("Admin tidak menggunakan keranjang pelanggan.");
-    return;
-  }
+  if (!requireLogin() || isAdmin()) return;
 
   const product = products.find(
     (p) => p.id === Number(productId)
@@ -758,7 +785,7 @@ async function changeCart(productId, action) {
 
 
 /* =====================================================
-   13. CHECKOUT / MEMBUAT PESANAN
+   15. CHECKOUT / MEMBUAT PESANAN
    ===================================================== */
 
 $("#orderBtn").addEventListener("click", async () => {
@@ -827,7 +854,7 @@ $("#orderBtn").addEventListener("click", async () => {
 
 
 /* =====================================================
-   14. PESANAN PELANGGAN
+   16. PESANAN PELANGGAN
    ===================================================== */
 
 async function loadMyOrders() {
@@ -857,7 +884,7 @@ async function loadMyOrders() {
 
   const orderIds = data.map((order) => order.id);
 
-  const { data: items } = await db
+  const { data: items, error: itemError } = await db
     .from("order_items")
     .select(`
       *,
@@ -865,10 +892,20 @@ async function loadMyOrders() {
     `)
     .in("order_id", orderIds);
 
-  const { data: payments } = await db
+  if (itemError) {
+    toast("Gagal memuat detail pesanan.");
+    return;
+  }
+
+  const { data: payments, error: paymentError } = await db
     .from("payments")
     .select("*")
     .in("order_id", orderIds);
+
+  if (paymentError) {
+    toast("Gagal memuat pembayaran.");
+    return;
+  }
 
   $("#orderList").innerHTML = data.map((order) => {
     const orderItems = (items || []).filter(
@@ -934,7 +971,7 @@ async function loadMyOrders() {
 
 
 /* =====================================================
-   15. UPLOAD BUKTI PEMBAYARAN
+   17. UPLOAD BUKTI PEMBAYARAN
    ===================================================== */
 
 async function uploadProof(orderId) {
@@ -993,7 +1030,7 @@ async function uploadProof(orderId) {
 
 
 /* =====================================================
-   16. DASHBOARD ADMIN
+   18. DASHBOARD ADMIN
    ===================================================== */
 
 async function loadDashboard() {
@@ -1076,7 +1113,7 @@ async function loadDashboard() {
 
 
 /* =====================================================
-   17. MANAJEMEN PRODUK ADMIN
+   19. MANAJEMEN PRODUK ADMIN
    ===================================================== */
 
 async function loadProducts() {
@@ -1143,7 +1180,7 @@ async function loadProducts() {
 
 
 /* =====================================================
-   18. SIMPAN PRODUK
+   20. SIMPAN PRODUK
    ===================================================== */
 
 $("#productForm").addEventListener("submit", async (e) => {
@@ -1208,7 +1245,7 @@ $("#productForm").addEventListener("submit", async (e) => {
 
 
 /* =====================================================
-   19. EDIT PRODUK
+   21. EDIT PRODUK
    ===================================================== */
 
 function editProduct(productId) {
@@ -1234,18 +1271,16 @@ function editProduct(productId) {
   });
 }
 
-
 function resetProductForm() {
   $("#productForm").reset();
   $("#pId").value = "";
 }
 
-
 $("#pReset").addEventListener("click", resetProductForm);
 
 
 /* =====================================================
-   20. HAPUS PRODUK
+   22. HAPUS PRODUK
    ===================================================== */
 
 async function deleteProduct(productId) {
@@ -1274,7 +1309,7 @@ async function deleteProduct(productId) {
 
 
 /* =====================================================
-   21. KELOLA PESANAN ADMIN
+   23. KELOLA PESANAN ADMIN
    ===================================================== */
 
 async function loadAdminOrders() {
@@ -1424,7 +1459,313 @@ async function loadAdminOrders() {
 
 
 /* =====================================================
-   22. LIHAT BUKTI PEMBAYARAN
+   24. LAPORAN ADMIN
+   ===================================================== */
+
+async function loadReport() {
+  if (!requireAdmin()) return;
+
+  const target = ensureReportView();
+
+  target.innerHTML = `
+    <div class="card">
+      <h2>Laporan ECA GLOW BEAUTY</h2>
+
+      <p>
+        Laporan transaksi dan pesanan pelanggan.
+      </p>
+
+      <button
+        class="btn"
+        type="button"
+        data-act="print-report">
+        Cetak / Simpan PDF
+      </button>
+
+      <div id="reportSummary">
+        Memuat laporan...
+      </div>
+
+      <div style="overflow-x:auto">
+        <table id="reportTable">
+          <thead>
+            <tr>
+              <th>No.</th>
+              <th>Pesanan</th>
+              <th>Pelanggan</th>
+              <th>Tanggal</th>
+              <th>Total</th>
+              <th>Status Pesanan</th>
+              <th>Pembayaran</th>
+            </tr>
+          </thead>
+
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  try {
+    const { data: orders, error: orderError } = await db
+      .from("orders")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (orderError) throw orderError;
+
+    const { data: profiles, error: profileError } = await db
+      .from("profiles")
+      .select("id,nama_lengkap");
+
+    if (profileError) throw profileError;
+
+    const { data: payments, error: paymentError } = await db
+      .from("payments")
+      .select("order_id,status");
+
+    if (paymentError) throw paymentError;
+
+    reportRows = (orders || []).map((order) => {
+      const profile = (profiles || []).find(
+        (p) => p.id === order.user_id
+      );
+
+      const payment = (payments || []).find(
+        (p) => p.order_id === order.id
+      );
+
+      return {
+        id: order.id,
+        nama: profile?.nama_lengkap || "Pelanggan",
+        tanggal: formatDate(order.created_at),
+        total: Number(order.total_harga || 0),
+        status: order.status,
+        pembayaran: payment?.status || "menunggu"
+      };
+    });
+
+    const totalPesanan = reportRows.length;
+
+    const totalTransaksi = reportRows.reduce(
+      (sum, row) => sum + row.total,
+      0
+    );
+
+    const totalValid = reportRows
+      .filter((row) => row.pembayaran === "valid")
+      .reduce((sum, row) => sum + row.total, 0);
+
+    $("#reportSummary").innerHTML = `
+      <div class="card">
+        <h3>Ringkasan Laporan</h3>
+
+        <p>
+          Total pesanan:
+          <strong>${totalPesanan}</strong>
+        </p>
+
+        <p>
+          Total nilai pesanan:
+          <strong>${rupiah(totalTransaksi)}</strong>
+        </p>
+
+        <p>
+          Pembayaran valid:
+          <strong>${rupiah(totalValid)}</strong>
+        </p>
+      </div>
+    `;
+
+    $("#reportTable").querySelector("tbody").innerHTML =
+      reportRows.length
+        ? reportRows.map((row, index) => `
+          <tr>
+            <td>${index + 1}</td>
+            <td>#${row.id}</td>
+            <td>${esc(row.nama)}</td>
+            <td>${esc(row.tanggal)}</td>
+            <td>${rupiah(row.total)}</td>
+            <td>${esc(statusLabel(row.status))}</td>
+            <td>${esc(row.pembayaran)}</td>
+          </tr>
+        `).join("")
+        : `
+          <tr>
+            <td colspan="7">Belum ada transaksi.</td>
+          </tr>
+        `;
+
+  } catch (error) {
+    console.error(error);
+
+    $("#reportSummary").textContent =
+      "Gagal memuat laporan: " + error.message;
+  }
+}
+
+
+/* =====================================================
+   25. CETAK LAPORAN
+   ===================================================== */
+
+function printReport() {
+  if (!requireAdmin()) return;
+
+  if (!reportRows.length) {
+    toast("Belum ada data laporan untuk dicetak.");
+    return;
+  }
+
+  const totalTransaksi = reportRows.reduce(
+    (sum, row) => sum + row.total,
+    0
+  );
+
+  const totalValid = reportRows
+    .filter((row) => row.pembayaran === "valid")
+    .reduce((sum, row) => sum + row.total, 0);
+
+  const rows = reportRows.map((row, index) => `
+    <tr>
+      <td>${index + 1}</td>
+      <td>#${row.id}</td>
+      <td>${esc(row.nama)}</td>
+      <td>${esc(row.tanggal)}</td>
+      <td>${rupiah(row.total)}</td>
+      <td>${esc(statusLabel(row.status))}</td>
+      <td>${esc(row.pembayaran)}</td>
+    </tr>
+  `).join("");
+
+  const printWindow = window.open("", "_blank");
+
+  if (!printWindow) {
+    toast(
+      "Izinkan pop-up pada browser untuk mencetak laporan."
+    );
+    return;
+  }
+
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html lang="id">
+    <head>
+      <meta charset="UTF-8">
+
+      <title>Laporan ECA GLOW BEAUTY</title>
+
+      <style>
+        body {
+          font-family: Arial, sans-serif;
+          padding: 25px;
+          color: #333;
+        }
+
+        h1, h2, p {
+          text-align: center;
+        }
+
+        table {
+          width: 100%;
+          border-collapse: collapse;
+          margin-top: 25px;
+        }
+
+        th, td {
+          border: 1px solid #999;
+          padding: 9px;
+          text-align: left;
+          font-size: 11px;
+        }
+
+        th {
+          background: #f8dce8;
+        }
+
+        .summary {
+          margin-top: 25px;
+          padding: 15px;
+          border: 1px solid #ddd;
+        }
+
+        .footer {
+          margin-top: 50px;
+          text-align: right;
+        }
+
+        @media print {
+          button {
+            display: none;
+          }
+        }
+      </style>
+    </head>
+
+    <body>
+      <h1>ECA GLOW BEAUTY</h1>
+
+      <h2>LAPORAN TRANSAKSI DAN PESANAN</h2>
+
+      <p>
+        Tanggal cetak:
+        ${new Date().toLocaleString("id-ID")}
+      </p>
+
+      <div class="summary">
+        <p>Total pesanan: ${reportRows.length}</p>
+
+        <p>
+          Total nilai pesanan:
+          <strong>${rupiah(totalTransaksi)}</strong>
+        </p>
+
+        <p>
+          Pembayaran valid:
+          <strong>${rupiah(totalValid)}</strong>
+        </p>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>No.</th>
+            <th>Pesanan</th>
+            <th>Pelanggan</th>
+            <th>Tanggal</th>
+            <th>Total</th>
+            <th>Status Pesanan</th>
+            <th>Pembayaran</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          ${rows}
+        </tbody>
+      </table>
+
+      <div class="footer">
+        <p>Administrator</p>
+        <br><br><br>
+        <p>_____________________</p>
+      </div>
+
+      <script>
+        window.onload = function() {
+          window.print();
+        };
+      <\/script>
+
+    </body>
+    </html>
+  `);
+
+  printWindow.document.close();
+}
+
+
+/* =====================================================
+   26. LIHAT BUKTI PEMBAYARAN
    ===================================================== */
 
 async function viewProof(orderId) {
@@ -1460,7 +1801,7 @@ async function viewProof(orderId) {
 
 
 /* =====================================================
-   23. VERIFIKASI PEMBAYARAN
+   27. VERIFIKASI PEMBAYARAN
    ===================================================== */
 
 async function verifyPayment(orderId) {
@@ -1490,7 +1831,7 @@ async function verifyPayment(orderId) {
 
 
 /* =====================================================
-   24. TOLAK PEMBAYARAN
+   28. TOLAK PEMBAYARAN
    ===================================================== */
 
 async function rejectPayment(orderId) {
@@ -1519,7 +1860,7 @@ async function rejectPayment(orderId) {
 
 
 /* =====================================================
-   25. UBAH STATUS PESANAN
+   29. UBAH STATUS PESANAN
    ===================================================== */
 
 async function updateOrderStatus(orderId) {
@@ -1551,11 +1892,10 @@ async function updateOrderStatus(orderId) {
 
 
 /* =====================================================
-   26. EVENT TOMBOL APLIKASI
+   30. EVENT TOMBOL APLIKASI
    ===================================================== */
 
 document.addEventListener("click", async (e) => {
-
   const tab = e.target.closest("[data-view]");
 
   if (tab) {
@@ -1618,28 +1958,30 @@ document.addEventListener("click", async (e) => {
     case "update-order":
       await updateOrderStatus(id);
       break;
+
+    case "print-report":
+      printReport();
+      break;
   }
 });
 
 
 /* =====================================================
-   27. PERUBAHAN SESSION SUPABASE
+   31. PERUBAHAN SESSION SUPABASE
    ===================================================== */
 
 db.auth.onAuthStateChange((event, session) => {
-
   if (event === "SIGNED_OUT") {
     currentUser = null;
     currentProfile = null;
 
     setLoggedIn(null, null);
   }
-
 });
 
 
 /* =====================================================
-   28. INISIALISASI APLIKASI
+   32. INISIALISASI APLIKASI
    ===================================================== */
 
 async function initApp() {
