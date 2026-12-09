@@ -105,6 +105,26 @@ function isAdmin() {
   return currentProfile?.role === "admin";
 }
 
+function requireLogin() {
+  if (!currentUser || !currentProfile) {
+    toast("Silakan login terlebih dahulu.");
+    return false;
+  }
+
+  return true;
+}
+
+function requireAdmin() {
+  if (!requireLogin()) return false;
+
+  if (!isAdmin()) {
+    toast("Akses ditolak! Khusus administrator.");
+    return false;
+  }
+
+  return true;
+}
+
 
 /* =====================================================
    4. TAMPILAN LOGIN DAN APLIKASI
@@ -114,10 +134,12 @@ function setLoggedIn(user, profile) {
   currentUser = user;
   currentProfile = profile;
 
-  $("#loginView").hidden = !!user;
-  $("#appView").hidden = !user;
+  const loggedIn = !!user && !!profile;
 
-  if (!user) {
+  $("#loginView").hidden = loggedIn;
+  $("#appView").hidden = !loggedIn;
+
+  if (!loggedIn) {
     return;
   }
 
@@ -133,8 +155,11 @@ function setLoggedIn(user, profile) {
   }
 }
 
+
 function buildTabs() {
   const tabs = $("#tabs");
+
+  if (!tabs) return;
 
   const items = isAdmin()
     ? [
@@ -158,7 +183,39 @@ function buildTabs() {
   `).join("");
 }
 
+
+/* =====================================================
+   5. PEMBATASAN AKSES HALAMAN
+   ===================================================== */
+
 function showView(view) {
+
+  if (!requireLogin()) return;
+
+  const adminViews = [
+    "dashboard",
+    "produk",
+    "adminpesanan"
+  ];
+
+  const customerViews = [
+    "katalog",
+    "keranjang",
+    "pesanan"
+  ];
+
+  const allowedViews = isAdmin()
+    ? adminViews
+    : customerViews;
+
+  if (!allowedViews.includes(view)) {
+    toast("Akses ditolak! Kamu tidak memiliki izin.");
+
+    view = isAdmin()
+      ? "dashboard"
+      : "katalog";
+  }
+
   document.querySelectorAll(".view").forEach((el) => {
     el.hidden = true;
   });
@@ -192,7 +249,7 @@ function showView(view) {
 
 
 /* =====================================================
-   5. MEMULIHKAN SESSION LOGIN
+   6. MEMULIHKAN SESSION LOGIN
    ===================================================== */
 
 async function getProfile(userId) {
@@ -206,6 +263,7 @@ async function getProfile(userId) {
 
   return data;
 }
+
 
 async function restoreSession() {
   const { data, error } = await db.auth.getSession();
@@ -223,8 +281,6 @@ async function restoreSession() {
   }
 
   try {
-    // Trigger database membuat profil otomatis.
-    // Beri kesempatan jika proses trigger belum selesai.
     let profile = null;
 
     for (let i = 0; i < 5; i++) {
@@ -232,14 +288,18 @@ async function restoreSession() {
 
       if (profile) break;
 
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      await new Promise((resolve) =>
+        setTimeout(resolve, 500)
+      );
     }
 
     if (!profile) {
       setLoggedIn(null, null);
 
+      await db.auth.signOut();
+
       showMessage(
-        "Akun ditemukan, tetapi profil belum tersedia. Periksa trigger profiles di Supabase."
+        "Profil akun belum tersedia. Silakan hubungi administrator."
       );
 
       return;
@@ -252,6 +312,8 @@ async function restoreSession() {
 
     setLoggedIn(null, null);
 
+    await db.auth.signOut();
+
     showMessage(
       "Tidak dapat memuat profil: " + err.message
     );
@@ -260,7 +322,7 @@ async function restoreSession() {
 
 
 /* =====================================================
-   6. GANTI MODE LOGIN DAN DAFTAR
+   7. GANTI MODE LOGIN DAN DAFTAR
    ===================================================== */
 
 $("#switchBtn").addEventListener("click", () => {
@@ -282,7 +344,7 @@ $("#switchBtn").addEventListener("click", () => {
 
 
 /* =====================================================
-   7. LOGIN DAN PENDAFTARAN
+   8. LOGIN DAN PENDAFTARAN
    ===================================================== */
 
 $("#loginForm").addEventListener("submit", async (e) => {
@@ -313,7 +375,8 @@ $("#loginForm").addEventListener("submit", async (e) => {
     return;
   }
 
-  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const emailValid =
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
   if (!emailValid) {
     showMessage("Masukkan alamat email yang valid.");
@@ -326,10 +389,6 @@ $("#loginForm").addEventListener("submit", async (e) => {
   try {
 
     if (registerMode) {
-
-      /* ---------------------------------
-         PENDAFTARAN AKUN BARU
-         --------------------------------- */
 
       const { data, error } = await db.auth.signUp({
         email,
@@ -355,15 +414,11 @@ $("#loginForm").addEventListener("submit", async (e) => {
       } else {
 
         showMessage(
-          "Akun berhasil dibuat, tetapi belum mendapatkan sesi login. Pastikan Confirm email di Supabase sudah OFF."
+          "Akun berhasil dibuat. Silakan periksa email jika konfirmasi diperlukan."
         );
       }
 
     } else {
-
-      /* ---------------------------------
-         LOGIN AKUN
-         --------------------------------- */
 
       const { data, error } = await db.auth
         .signInWithPassword({
@@ -384,6 +439,7 @@ $("#loginForm").addEventListener("submit", async (e) => {
     console.error("Auth error:", error);
 
     showMessage(error.message || "Terjadi kesalahan.");
+
   } finally {
     btn.disabled = false;
 
@@ -395,11 +451,13 @@ $("#loginForm").addEventListener("submit", async (e) => {
 
 
 /* =====================================================
-   8. LOGOUT
+   9. LOGOUT
    ===================================================== */
 
 $("#logoutBtn").addEventListener("click", async () => {
-  const yakin = confirm("Apakah kamu yakin ingin keluar?");
+  const yakin = confirm(
+    "Apakah kamu yakin ingin keluar?"
+  );
 
   if (!yakin) return;
 
@@ -420,7 +478,7 @@ $("#logoutBtn").addEventListener("click", async () => {
 
 
 /* =====================================================
-   9. MENGAMBIL KATEGORI
+   10. MENGAMBIL KATEGORI
    ===================================================== */
 
 async function loadCategories() {
@@ -442,10 +500,12 @@ async function loadCategories() {
 
 
 /* =====================================================
-   10. KATALOG PRODUK
+   11. KATALOG PRODUK
    ===================================================== */
 
 async function loadCatalog() {
+  if (!requireLogin()) return;
+
   const { data, error } = await db
     .from("products")
     .select(`
@@ -477,7 +537,10 @@ async function loadCatalog() {
   renderCatalog();
 }
 
+
 function renderCatalog() {
+  if (!requireLogin()) return;
+
   const keyword = $("#search").value.toLowerCase();
 
   const categoryId = $("#catFilter").value;
@@ -499,7 +562,7 @@ function renderCatalog() {
         <img
           src="${esc(product.gambar_url || "images/no-image.png")}"
           alt="${esc(product.nama_produk)}"
-   onerror="this.onerror=null; this.style.display='none'"
+          onerror="this.onerror=null; this.style.display='none'">
 
         <h3>${esc(product.nama_produk)}</h3>
 
@@ -523,16 +586,24 @@ function renderCatalog() {
     : "<p>Produk tidak ditemukan.</p>";
 }
 
+
 $("#search").addEventListener("input", renderCatalog);
 
 $("#catFilter").addEventListener("change", renderCatalog);
 
 
 /* =====================================================
-   11. KERANJANG BELANJA
+   12. KERANJANG BELANJA
    ===================================================== */
 
 function addToCart(productId) {
+  if (!requireLogin()) return;
+
+  if (isAdmin()) {
+    toast("Admin tidak menggunakan keranjang pelanggan.");
+    return;
+  }
+
   const product = products.find(
     (p) => p.id === Number(productId)
   );
@@ -572,7 +643,10 @@ function addToCart(productId) {
   toast("Produk berhasil ditambahkan ke keranjang.");
 }
 
+
 function renderCart() {
+  if (!requireLogin() || isAdmin()) return;
+
   const cart = getCart();
 
   let total = 0;
@@ -639,7 +713,10 @@ function renderCart() {
   }
 }
 
+
 async function changeCart(productId, action) {
+  if (!requireLogin() || isAdmin()) return;
+
   const cart = getCart();
 
   const item = cart.find(
@@ -675,19 +752,17 @@ async function changeCart(productId, action) {
   }
 
   saveCart(cart);
+
   renderCart();
 }
 
 
 /* =====================================================
-   12. CHECKOUT / MEMBUAT PESANAN
+   13. CHECKOUT / MEMBUAT PESANAN
    ===================================================== */
 
 $("#orderBtn").addEventListener("click", async () => {
-  if (!currentUser) {
-    toast("Silakan login terlebih dahulu.");
-    return;
-  }
+  if (!requireLogin() || isAdmin()) return;
 
   const cart = getCart();
 
@@ -702,6 +777,11 @@ $("#orderBtn").addEventListener("click", async () => {
 
   if (!alamat) {
     toast("Masukkan alamat pengiriman.");
+    return;
+  }
+
+  if (!metode) {
+    toast("Pilih metode pembayaran.");
     return;
   }
 
@@ -736,7 +816,9 @@ $("#orderBtn").addEventListener("click", async () => {
 
   } catch (error) {
     console.error(error);
+
     toast("Gagal membuat pesanan: " + error.message);
+
   } finally {
     btn.disabled = false;
     btn.textContent = "Buat pesanan";
@@ -745,11 +827,11 @@ $("#orderBtn").addEventListener("click", async () => {
 
 
 /* =====================================================
-   13. PESANAN PELANGGAN
+   14. PESANAN PELANGGAN
    ===================================================== */
 
 async function loadMyOrders() {
-  if (!currentUser) return;
+  if (!requireLogin() || isAdmin()) return;
 
   const { data, error } = await db
     .from("orders")
@@ -759,14 +841,17 @@ async function loadMyOrders() {
 
   if (error) {
     console.error(error);
+
     $("#orderList").innerHTML =
       "<p>Gagal memuat pesanan.</p>";
+
     return;
   }
 
   if (!data.length) {
     $("#orderList").innerHTML =
       "<p>Kamu belum memiliki pesanan.</p>";
+
     return;
   }
 
@@ -800,7 +885,9 @@ async function loadMyOrders() {
 
         <p>Tanggal: ${formatDate(order.created_at)}</p>
 
-        <p>Status: <strong>${statusLabel(order.status)}</strong></p>
+        <p>Status:
+          <strong>${statusLabel(order.status)}</strong>
+        </p>
 
         <p>Alamat: ${esc(order.alamat_kirim)}</p>
 
@@ -847,10 +934,12 @@ async function loadMyOrders() {
 
 
 /* =====================================================
-   14. UPLOAD BUKTI PEMBAYARAN
+   15. UPLOAD BUKTI PEMBAYARAN
    ===================================================== */
 
 async function uploadProof(orderId) {
+  if (!requireLogin() || isAdmin()) return;
+
   const input = $("#proof-" + orderId);
 
   const file = input?.files?.[0];
@@ -897,17 +986,18 @@ async function uploadProof(orderId) {
 
   } catch (error) {
     console.error(error);
+
     toast("Upload gagal: " + error.message);
   }
 }
 
 
 /* =====================================================
-   15. DASHBOARD ADMIN
+   16. DASHBOARD ADMIN
    ===================================================== */
 
 async function loadDashboard() {
-  if (!isAdmin()) return;
+  if (!requireAdmin()) return;
 
   try {
     const { data: orders, error: orderError } = await db
@@ -937,7 +1027,10 @@ async function loadDashboard() {
 
     const sales = (orders || [])
       .filter((o) => verifiedOrderIds.includes(o.id))
-      .reduce((sum, o) => sum + Number(o.total_harga), 0);
+      .reduce(
+        (sum, o) => sum + Number(o.total_harga),
+        0
+      );
 
     const waiting = (payments || [])
       .filter((p) => p.status === "menunggu").length;
@@ -976,17 +1069,18 @@ async function loadDashboard() {
 
   } catch (error) {
     console.error(error);
+
     toast("Dashboard gagal dimuat: " + error.message);
   }
 }
 
 
 /* =====================================================
-   16. MANAJEMEN PRODUK ADMIN
+   17. MANAJEMEN PRODUK ADMIN
    ===================================================== */
 
 async function loadProducts() {
-  if (!isAdmin()) return;
+  if (!requireAdmin()) return;
 
   await loadCategories();
 
@@ -1049,23 +1143,26 @@ async function loadProducts() {
 
 
 /* =====================================================
-   17. SIMPAN PRODUK
+   18. SIMPAN PRODUK
    ===================================================== */
 
 $("#productForm").addEventListener("submit", async (e) => {
   e.preventDefault();
 
-  if (!isAdmin()) return;
+  if (!requireAdmin()) return;
 
   const id = $("#pId").value;
 
   const product = {
     nama_produk: $("#pName").value.trim(),
+
     category_id: $("#pCat").value
       ? Number($("#pCat").value)
       : null,
+
     harga: Number($("#pPrice").value),
     stok: Number($("#pStock").value),
+
     gambar_url: $("#pImg").value.trim() || null,
     deskripsi: $("#pDesc").value.trim()
   };
@@ -1104,16 +1201,19 @@ $("#productForm").addEventListener("submit", async (e) => {
 
   } catch (error) {
     console.error(error);
+
     toast("Gagal menyimpan produk: " + error.message);
   }
 });
 
 
 /* =====================================================
-   18. EDIT PRODUK
+   19. EDIT PRODUK
    ===================================================== */
 
 function editProduct(productId) {
+  if (!requireAdmin()) return;
+
   const product = products.find(
     (p) => p.id === Number(productId)
   );
@@ -1134,20 +1234,22 @@ function editProduct(productId) {
   });
 }
 
+
 function resetProductForm() {
   $("#productForm").reset();
   $("#pId").value = "";
 }
 
+
 $("#pReset").addEventListener("click", resetProductForm);
 
 
 /* =====================================================
-   19. HAPUS PRODUK
+   20. HAPUS PRODUK
    ===================================================== */
 
 async function deleteProduct(productId) {
-  if (!isAdmin()) return;
+  if (!requireAdmin()) return;
 
   const yakin = confirm(
     "Apakah kamu yakin ingin menghapus produk ini?"
@@ -1172,11 +1274,11 @@ async function deleteProduct(productId) {
 
 
 /* =====================================================
-   20. KELOLA PESANAN ADMIN
+   21. KELOLA PESANAN ADMIN
    ===================================================== */
 
 async function loadAdminOrders() {
-  if (!isAdmin()) return;
+  if (!requireAdmin()) return;
 
   try {
     const { data: orders, error } = await db
@@ -1189,6 +1291,7 @@ async function loadAdminOrders() {
     if (!orders.length) {
       $("#adminOrderList").innerHTML =
         "<p>Belum ada pesanan masuk.</p>";
+
       return;
     }
 
@@ -1314,16 +1417,19 @@ async function loadAdminOrders() {
 
   } catch (error) {
     console.error(error);
+
     toast("Gagal memuat pesanan: " + error.message);
   }
 }
 
 
 /* =====================================================
-   21. LIHAT BUKTI PEMBAYARAN
+   22. LIHAT BUKTI PEMBAYARAN
    ===================================================== */
 
 async function viewProof(orderId) {
+  if (!requireAdmin()) return;
+
   const { data: payment, error } = await db
     .from("payments")
     .select("bukti_url")
@@ -1354,10 +1460,12 @@ async function viewProof(orderId) {
 
 
 /* =====================================================
-   22. VERIFIKASI PEMBAYARAN
+   23. VERIFIKASI PEMBAYARAN
    ===================================================== */
 
 async function verifyPayment(orderId) {
+  if (!requireAdmin()) return;
+
   if (!confirm("Verifikasi pembayaran pesanan ini?")) {
     return;
   }
@@ -1382,10 +1490,12 @@ async function verifyPayment(orderId) {
 
 
 /* =====================================================
-   23. TOLAK PEMBAYARAN
+   24. TOLAK PEMBAYARAN
    ===================================================== */
 
 async function rejectPayment(orderId) {
+  if (!requireAdmin()) return;
+
   if (!confirm("Tolak pembayaran pesanan ini?")) {
     return;
   }
@@ -1409,11 +1519,15 @@ async function rejectPayment(orderId) {
 
 
 /* =====================================================
-   24. UBAH STATUS PESANAN
+   25. UBAH STATUS PESANAN
    ===================================================== */
 
 async function updateOrderStatus(orderId) {
+  if (!requireAdmin()) return;
+
   const select = $("#status-" + orderId);
+
+  if (!select) return;
 
   const status = select.value;
 
@@ -1437,30 +1551,18 @@ async function updateOrderStatus(orderId) {
 
 
 /* =====================================================
-   25. EVENT TOMBOL APLIKASI
+   26. EVENT TOMBOL APLIKASI
    ===================================================== */
 
 document.addEventListener("click", async (e) => {
+
   const tab = e.target.closest("[data-view]");
 
   if (tab) {
-    if (!currentUser) return;
+    if (!requireLogin()) return;
 
-    const view = tab.dataset.view;
+    showView(tab.dataset.view);
 
-    if (isAdmin() && ![
-      "dashboard",
-      "produk",
-      "adminpesanan"
-    ].includes(view)) return;
-
-    if (!isAdmin() && ![
-      "katalog",
-      "keranjang",
-      "pesanan"
-    ].includes(view)) return;
-
-    showView(view);
     return;
   }
 
@@ -1478,15 +1580,15 @@ document.addEventListener("click", async (e) => {
       break;
 
     case "plus-cart":
-      changeCart(id, "plus");
+      await changeCart(id, "plus");
       break;
 
     case "minus-cart":
-      changeCart(id, "minus");
+      await changeCart(id, "minus");
       break;
 
     case "remove-cart":
-      changeCart(id, "remove");
+      await changeCart(id, "remove");
       break;
 
     case "upload-proof":
@@ -1521,21 +1623,23 @@ document.addEventListener("click", async (e) => {
 
 
 /* =====================================================
-   26. PERUBAHAN SESSION SUPABASE
+   27. PERUBAHAN SESSION SUPABASE
    ===================================================== */
 
 db.auth.onAuthStateChange((event, session) => {
+
   if (event === "SIGNED_OUT") {
     currentUser = null;
     currentProfile = null;
 
     setLoggedIn(null, null);
   }
+
 });
 
 
 /* =====================================================
-   27. INISIALISASI APLIKASI
+   28. INISIALISASI APLIKASI
    ===================================================== */
 
 async function initApp() {
@@ -1544,8 +1648,10 @@ async function initApp() {
 
   try {
     await restoreSession();
+
   } catch (error) {
     console.error("Inisialisasi gagal:", error);
+
     showMessage("Gagal memulai aplikasi.");
   }
 }
